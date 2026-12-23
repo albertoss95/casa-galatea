@@ -1,0 +1,176 @@
+<!doctype html>
+<html lang="es">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="theme-color" content="#2f6f5e">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Casa Galatea · ¿Dónde está?</title>
+  <link rel="manifest" href="manifest.webmanifest">
+  <link rel="icon" href="icons/icon.svg" type="image/svg+xml">
+  <link rel="apple-touch-icon" href="icons/icon-192.png">
+  <link rel="stylesheet" href="css/styles.css">
+</head>
+<body>
+  <header class="top">
+    <div class="brand">
+      <h1>Casa Galatea</h1>
+      <span class="sub">¿Dónde está cada cosa?</span>
+    </div>
+    <div class="search">
+      <input id="q" type="search" placeholder="Buscar… (p. ej. árbol de navidad)" autocomplete="off" aria-label="Buscar una cosa">
+    </div>
+    <div class="actions">
+      <button id="btnEdit" type="button" class="ghost" aria-pressed="false">✏️ Editar plano</button>
+      <button id="btnMenu" type="button" class="ghost" aria-label="Más opciones">⋯</button>
+    </div>
+  </header>
+
+  <nav id="floors" class="floors" role="tablist" aria-label="Plantas"></nav>
+
+  <main class="layout">
+    <section class="mapwrap">
+      <div id="viewbar" class="viewbar">
+        <div class="seg" role="group" aria-label="Vista">
+          <button id="btnView3d" type="button" aria-pressed="true">🏠 3D</button>
+          <button id="btnView2d" type="button" aria-pressed="false">Plano 2D</button>
+        </div>
+        <button id="btnAll" type="button" aria-pressed="true">Todas las plantas</button>
+      </div>
+      <div id="editbar" class="editbar" hidden>
+        <span>Arrastra una habitación para moverla y su esquina para cambiar el tamaño. Tócala para renombrarla.</span>
+        <div class="editbtns">
+          <button id="btnAddRoom" type="button">＋ Habitación</button>
+          <button id="btnEditFloor" type="button">Planta…</button>
+          <button id="btnAddFloor" type="button">＋ Planta</button>
+          <button id="btnOfficialPlan" type="button" hidden>Usar el plano oficial</button>
+          <button id="btnDoneEdit" type="button" class="primary">Listo</button>
+        </div>
+      </div>
+      <div id="view3d" class="view3d"></div>
+      <svg id="map" class="map" viewBox="0 0 100 60" role="group" aria-label="Plano de la planta" hidden></svg>
+      <p id="mapnote" class="mapnote"></p>
+    </section>
+    <aside id="panel" class="panel" aria-live="polite"></aside>
+  </main>
+
+  <button id="fab" type="button" class="fab">＋ Guardar algo</button>
+
+  <!-- Cosa -->
+  <dialog id="itemDlg">
+    <form id="itemForm" method="dialog">
+      <h2 id="itemTitle">Guardar algo</h2>
+      <label>¿Qué es? <input name="name" required maxlength="120" placeholder="Árbol de Navidad"></label>
+      <div class="row2">
+        <label>Planta <select name="floor"></select></label>
+        <label>Habitación <select name="room" required></select></label>
+      </div>
+      <label>Sitio dentro (opcional) <input name="spot" maxlength="120" placeholder="estantería izquierda, caja azul…"></label>
+      <label>Etiquetas (opcional, separadas por comas) <input name="tags" maxlength="200" placeholder="navidad, decoración"></label>
+      <label>Notas (opcional) <textarea name="notes" rows="2" maxlength="1000"></textarea></label>
+      <div class="photo">
+        <img id="photoPreview" alt="Foto de la cosa" hidden>
+        <label class="filebtn">📷 Foto (opcional)<input id="photoInput" type="file" accept="image/*" hidden></label>
+        <button id="photoRemove" type="button" class="ghost" hidden>Quitar foto</button>
+      </div>
+      <div class="dlgbtns">
+        <button id="itemDelete" type="button" class="danger" hidden>Eliminar</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate type="submit" class="ghost">Cancelar</button>
+        <button id="itemSave" value="save" type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Habitación -->
+  <dialog id="roomDlg">
+    <form id="roomForm" method="dialog">
+      <h2>Habitación</h2>
+      <label>Nombre <input name="name" required maxlength="60"></label>
+      <label>Planta <select name="floor"></select></label>
+      <label class="check"><input type="checkbox" name="guess"> Sitio o tamaño aproximado (borde discontinuo)</label>
+      <div class="dlgbtns">
+        <button id="roomDelete" type="button" class="danger">Eliminar</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate type="submit" class="ghost">Cancelar</button>
+        <button value="save" type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Planta -->
+  <dialog id="floorDlg">
+    <form id="floorForm" method="dialog">
+      <h2 id="floorTitle">Planta</h2>
+      <label>Nombre <input name="name" required maxlength="60"></label>
+      <label>Nota (opcional) <textarea name="note" rows="2" maxlength="400"></textarea></label>
+      <label>Posición en las pestañas <input name="order" type="number" min="1" max="99" step="1"></label>
+      <label>Altura en la vista 3D
+        <select name="level">
+          <option value="ext">Exterior (junto a la planta baja)</option>
+          <option value="-2">Segundo sótano</option>
+          <option value="-1">Sótano</option>
+          <option value="0">Planta baja</option>
+          <option value="1">Planta 1</option>
+          <option value="2">Planta 2 / bajo cubierta</option>
+          <option value="3">Planta 3</option>
+          <option value="4">Planta 4</option>
+        </select>
+      </label>
+      <div class="dlgbtns">
+        <button id="floorDelete" type="button" class="danger">Eliminar planta</button>
+        <span class="spacer"></span>
+        <button value="cancel" formnovalidate type="submit" class="ghost">Cancelar</button>
+        <button value="save" type="submit" class="primary">Guardar</button>
+      </div>
+    </form>
+  </dialog>
+
+  <!-- Menú -->
+  <dialog id="menuDlg">
+    <form method="dialog">
+      <h2>Datos</h2>
+      <p id="dataIntro" class="muted">Todo se guarda en este navegador. Exporta de vez en cuando para tener una copia.</p>
+      <p id="dataWhere" class="muted"></p>
+      <p id="dataPersist" class="muted"></p>
+      <div class="menulist">
+        <button id="btnExport" type="button">⬇ Exportar copia (JSON)</button>
+        <button id="btnImport" type="button">⬆ Importar copia…</button>
+        <button id="btnClearDemo" type="button">🧹 Borrar las cosas de ejemplo</button>
+        <button id="btnUploadLocal" type="button" hidden>⬆ Subir lo de este navegador a la nube</button>
+        <button id="btnSignOut" type="button" hidden>Cerrar sesión</button>
+      </div>
+      <div class="dlgbtns"><span class="spacer"></span><button value="close" type="submit" class="ghost">Cerrar</button></div>
+    </form>
+  </dialog>
+  <input id="importFile" type="file" accept="application/json,.json" hidden>
+
+  <!-- Inicio de sesión (solo en modo nube) -->
+  <section id="login" class="login" hidden aria-labelledby="loginTitle">
+    <form id="loginForm" novalidate>
+      <div class="brand">
+        <h1 id="loginTitle">Casa Galatea</h1>
+        <span class="sub">¿Dónde está cada cosa?</span>
+      </div>
+      <p class="muted">Entra con tu cuenta para ver el inventario compartido de la casa.</p>
+      <label>Correo <input id="loginEmail" name="email" type="email" autocomplete="username" required></label>
+      <label>Contraseña <input id="loginPassword" name="password" type="password" autocomplete="current-password" required></label>
+      <p id="loginError" class="error" role="alert"></p>
+      <button id="loginBtn" type="submit" class="primary">Entrar</button>
+    </form>
+  </section>
+
+  <div id="toast" class="toast" role="status" aria-live="polite"></div>
+
+  <script src="js/text.js"></script>
+  <script src="js/seed.js"></script>
+  <script src="js/plano.js"></script>
+  <script src="js/cloud.js"></script>
+  <script src="js/cloud-store.js"></script>
+  <script src="js/storage.js"></script>
+  <script src="vendor/three/three.min.js"></script>
+  <script src="vendor/three/OrbitControls.js"></script>
+  <script src="js/view3d.js"></script>
+  <script src="js/app.js"></script>
+</body>
+</html>

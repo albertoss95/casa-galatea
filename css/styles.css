@@ -1,0 +1,243 @@
+:root {
+  --bg: #f6f4ef;
+  --card: #ffffff;
+  --ink: #23302c;
+  --muted: #6b7772;
+  --line: #d9d4c7;
+  --accent: #2f6f5e;
+  --accent-soft: #e2efe9;
+  --hl: #f2a33a;
+  --hl-soft: #fff1da;
+  --danger: #b2453a;
+  --room: #fbfaf6;
+  --room-sel: #d6ebe3;
+  --radius: 12px;
+  font-family: system-ui, -apple-system, "Segoe UI", Roboto, sans-serif;
+  color: var(--ink);
+  background: var(--bg);
+}
+
+* { box-sizing: border-box; }
+[hidden] { display: none !important; }
+html, body { margin: 0; }
+body { min-height: 100vh; padding-bottom: 88px; }
+button, input, select, textarea { font: inherit; color: inherit; }
+
+/* Cabecera */
+.top {
+  position: sticky; top: 0; z-index: 5;
+  display: grid; grid-template-columns: auto 1fr auto; gap: 12px; align-items: center;
+  padding: 10px 16px; background: var(--card); border-bottom: 1px solid var(--line);
+}
+.brand h1 { margin: 0; font-size: 1.15rem; }
+.brand .sub { font-size: .8rem; color: var(--muted); }
+.search input {
+  width: 100%; padding: 10px 14px; font-size: 1rem;
+  border: 1px solid var(--line); border-radius: 999px; background: var(--bg);
+}
+.search input:focus { outline: 2px solid var(--accent); border-color: transparent; }
+.actions { display: flex; gap: 6px; }
+
+button {
+  cursor: pointer; border: 1px solid var(--line); background: var(--card);
+  border-radius: 999px; padding: 8px 14px;
+}
+button.ghost { background: transparent; }
+button.primary { background: var(--accent); border-color: var(--accent); color: #fff; }
+button.danger { color: var(--danger); border-color: var(--danger); background: transparent; }
+button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); }
+
+/* Pestañas de plantas */
+.floors { display: flex; gap: 6px; padding: 10px 16px 0; overflow-x: auto; scrollbar-width: none; }
+.floors button { white-space: nowrap; position: relative; }
+.floors button[aria-selected="true"] { background: var(--accent); border-color: var(--accent); color: #fff; }
+.floors .badge {
+  display: inline-block; min-width: 1.4em; margin-left: 6px; padding: 0 5px; border-radius: 999px;
+  background: var(--hl); color: #3b2500; font-size: .75rem; font-weight: 600; text-align: center;
+}
+
+/* Plano + panel */
+.layout { display: grid; grid-template-columns: minmax(0, 2fr) minmax(280px, 1fr); gap: 16px; padding: 12px 16px; }
+.mapwrap { min-width: 0; }
+.map {
+  width: 100%; height: auto; display: block; background: var(--card);
+  border: 1px solid var(--line); border-radius: var(--radius); touch-action: manipulation;
+}
+.map.editing {
+  touch-action: none;
+  background-image: linear-gradient(var(--line) 1px, transparent 1px), linear-gradient(90deg, var(--line) 1px, transparent 1px);
+  background-size: 5% 8.333%;
+}
+.mapnote { margin: 6px 4px 0; font-size: .8rem; color: var(--muted); }
+
+/* Vista 3D */
+.viewbar { display: flex; justify-content: space-between; align-items: center; gap: 8px; margin-bottom: 8px; }
+.seg { display: inline-flex; border: 1px solid var(--line); border-radius: 999px; overflow: hidden; background: var(--card); }
+.seg button { border: none; border-radius: 0; padding: 7px 14px; background: transparent; }
+.seg button[aria-pressed="true"] { background: var(--accent); color: #fff; }
+#btnAll[aria-pressed="true"] { background: var(--accent-soft); border-color: var(--accent); color: var(--accent); font-weight: 600; }
+.view3d {
+  position: relative; height: clamp(380px, calc(100vh - 230px), 760px); overflow: hidden;
+  background: #efeae0; border: 1px solid var(--line); border-radius: var(--radius);
+}
+.canvas3d { display: block; width: 100%; height: 100%; touch-action: none; cursor: grab; }
+.canvas3d:active { cursor: grabbing; }
+.labels3d { position: absolute; inset: 0; pointer-events: none; overflow: hidden; }
+.label3d {
+  position: absolute; left: 0; top: 0; pointer-events: none; white-space: nowrap; text-align: center;
+  padding: 2px 8px; border-radius: 8px; font-size: .72rem; line-height: 1.25;
+  background: rgba(255, 255, 255, .9); border: 1px solid var(--line); box-shadow: 0 1px 4px rgba(0,0,0,.08);
+}
+.label3d b { display: block; font-weight: 600; }
+.label3d span { color: var(--muted); }
+.label3d.sel { border-color: var(--accent); }
+.label3d.hl { background: var(--hl-soft); border-color: var(--hl); }
+.label3d.hl span { color: #8a5200; font-weight: 600; }
+.floor3d {
+  position: absolute; left: 0; top: 0; pointer-events: auto; white-space: nowrap;
+  padding: 4px 10px; font-size: .78rem; font-weight: 600;
+  background: var(--accent); border-color: var(--accent); color: #fff; box-shadow: 0 2px 8px rgba(0,0,0,.15);
+}
+
+.fixture { pointer-events: none; }
+.fixture rect { fill: none; stroke: #9aa39d; stroke-width: .3; }
+.fixture.outline rect { fill: rgba(140, 149, 143, .06); stroke-dasharray: 1.2 .8; }
+.fixture.area.grass rect { fill: #e6efd8; stroke: #bcd29f; }
+.fixture.area.water rect { fill: #d6eaf2; stroke: #8fc2d6; }
+.fixture.area.paving rect { fill: #efe9dd; stroke: #cbbfa8; }
+.fixture text { font-size: 2.1px; fill: #5d6b64; font-style: italic; dominant-baseline: hanging; }
+.fixture.stairs rect { fill: rgba(255, 255, 255, .6); stroke: #7d8780; }
+.fixture.stairs line { stroke: #7d8780; stroke-width: .22; }
+.fixture.stairs .up line, .fixture.stairs .up polyline { stroke: #4f5a54; stroke-width: .3; fill: none; }
+.fixture.stairs .up text { font-size: 1.5px; font-style: normal; font-weight: 600; fill: #4f5a54; dominant-baseline: middle; }
+.fixture.area.water path { fill: #d6eaf2; stroke: #8fc2d6; stroke-width: .3; }
+.fixture.outline text { fill: #7d8780; }
+/* Cocina y salón sin tabique: se tapa la línea entre las dos y queda una discontinua suave. */
+.fixture.open line.gap { stroke: var(--room); stroke-width: 1; }
+.fixture.open line.seam { stroke: #aab2ad; stroke-width: .25; stroke-dasharray: .9 .9; }
+.fixture.door line.gap { stroke: var(--card); stroke-width: 1; }
+.fixture.door line.leaf { stroke: #4f5a54; stroke-width: .4; }
+.fixture.door path.swing { fill: none; stroke: #7d8780; stroke-width: .22; stroke-dasharray: .6 .5; }
+.label3d.deco { background: rgba(255, 255, 255, .7); font-style: italic; color: var(--muted); box-shadow: none; }
+.room { cursor: pointer; outline: none; }
+.room rect.box { fill: var(--room); stroke: #8c958f; stroke-width: .35; transition: fill .15s; }
+.room.guess rect.box { stroke-dasharray: 1.2 .8; }
+.room:hover rect.box, .room:focus-visible rect.box { fill: var(--accent-soft); }
+.room.sel rect.box { fill: var(--room-sel); stroke: var(--accent); stroke-width: .6; }
+.room.hl rect.box { fill: var(--hl-soft); stroke: var(--hl); stroke-width: .9; animation: pulse 1.4s ease-in-out 3; }
+/* Junta entre una habitación y su trozo en L (sin tabique): del color del relleno. */
+.room line.joint { stroke: var(--room); stroke-width: 1.2; pointer-events: none; transition: stroke .15s; }
+.room:hover line.joint, .room:focus-visible line.joint { stroke: var(--accent-soft); }
+.room.sel line.joint { stroke: var(--room-sel); }
+.room.hl line.joint { stroke: var(--hl-soft); }
+.room text { pointer-events: none; text-anchor: middle; dominant-baseline: middle; fill: var(--ink); }
+.room text.count { fill: var(--muted); }
+.room.hl text.count { fill: #8a5200; font-weight: 600; }
+/* Nombre de una habitación bajo la escalera (el armario): encima de los peldaños, con halo. */
+.toplabel { pointer-events: none; }
+.toplabel text { text-anchor: middle; dominant-baseline: middle; fill: var(--ink); paint-order: stroke; stroke: rgba(255, 255, 255, .92); stroke-width: .5px; }
+.toplabel text.count { fill: var(--muted); }
+.toplabel.hl text.count { fill: #8a5200; font-weight: 600; }
+.room rect.handle { fill: var(--accent); cursor: nwse-resize; }
+.map.editing .room { cursor: move; }
+@keyframes pulse { 50% { stroke-width: 1.8; } }
+
+.panel {
+  background: var(--card); border: 1px solid var(--line); border-radius: var(--radius);
+  padding: 14px; align-self: start; min-width: 0;
+}
+.panel h2 { margin: 0 0 4px; font-size: 1.1rem; }
+.panel .muted, .muted { color: var(--muted); font-size: .85rem; margin: 0 0 10px; }
+.list { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.list li {
+  display: grid; grid-template-columns: auto 1fr auto; gap: 10px; align-items: center;
+  padding: 10px; border: 1px solid var(--line); border-left: 4px solid var(--accent); border-radius: 10px; cursor: pointer;
+}
+.list li:hover { background: var(--accent-soft); }
+.list .thumb { width: 44px; height: 44px; border-radius: 8px; object-fit: cover; background: var(--bg); }
+.list .thumb.empty { display: grid; place-items: center; font-size: 1.3rem; }
+.list .name { font-weight: 600; }
+.list .where { font-size: .9rem; margin-top: 2px; }
+.list .where b { color: var(--accent); }
+.list .extra { font-size: .8rem; color: var(--muted); margin-top: 2px; }
+.chip { display: inline-block; font-size: .72rem; padding: 1px 7px; border-radius: 999px; background: var(--bg); border: 1px solid var(--line); margin-right: 4px; }
+.list li.roomrow { grid-template-columns: 1fr auto; border-left-color: var(--line); }
+.list li.roomrow .n { color: var(--muted); font-size: .85rem; }
+.panel .addhere { margin-top: 12px; width: 100%; }
+.backlink { background: none; border: none; padding: 0; color: var(--accent); margin-bottom: 8px; }
+
+.editbar {
+  display: flex; flex-wrap: wrap; gap: 8px; align-items: center; justify-content: space-between;
+  margin-bottom: 8px; padding: 8px 10px; background: var(--accent-soft); border-radius: 10px; font-size: .85rem;
+}
+.editbtns { display: flex; flex-wrap: wrap; gap: 6px; }
+
+.fab {
+  position: fixed; right: 18px; bottom: 18px; z-index: 6;
+  padding: 14px 20px; font-size: 1rem; font-weight: 600;
+  background: var(--accent); color: #fff; border: none; box-shadow: 0 4px 14px rgba(0,0,0,.18);
+}
+
+/* Diálogos */
+dialog {
+  border: none; border-radius: 16px; padding: 18px; width: min(480px, calc(100vw - 24px));
+  max-height: calc(100vh - 24px); box-shadow: 0 10px 40px rgba(0,0,0,.25);
+}
+dialog::backdrop { background: rgba(20, 30, 26, .45); }
+dialog h2 { margin: 0 0 12px; font-size: 1.15rem; }
+dialog form { display: grid; gap: 10px; }
+dialog label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+dialog label.check { display: flex; align-items: center; gap: 8px; color: var(--ink); }
+dialog input:not([type=checkbox]), dialog select, dialog textarea {
+  width: 100%; padding: 9px 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 1rem;
+}
+.row2 { display: grid; grid-template-columns: 1fr 1fr; gap: 10px; }
+.photo { display: flex; align-items: center; gap: 10px; flex-wrap: wrap; }
+.photo img { width: 96px; height: 96px; object-fit: cover; border-radius: 10px; }
+.filebtn { display: inline-block !important; padding: 8px 14px; border: 1px solid var(--line); border-radius: 999px; cursor: pointer; color: var(--ink) !important; }
+.dlgbtns { display: flex; gap: 8px; align-items: center; margin-top: 6px; }
+.spacer { flex: 1; }
+.menulist { display: grid; gap: 8px; }
+.menulist button { text-align: left; border-radius: 10px; }
+
+.toast {
+  position: fixed; left: 50%; bottom: 90px; transform: translateX(-50%); z-index: 10;
+  background: var(--ink); color: #fff; padding: 10px 16px; border-radius: 999px; font-size: .9rem;
+  opacity: 0; pointer-events: none; transition: opacity .2s; max-width: calc(100vw - 32px);
+}
+.toast.show { opacity: 1; }
+
+/* Inicio de sesión (modo nube) */
+.login {
+  position: fixed; inset: 0; z-index: 9; display: grid; place-items: center; padding: 16px;
+  background: var(--bg); overflow-y: auto;
+}
+.login form {
+  display: grid; gap: 12px; width: min(380px, 100%); padding: 22px;
+  background: var(--card); border: 1px solid var(--line); border-radius: 16px; box-shadow: 0 10px 40px rgba(0,0,0,.08);
+}
+.login .brand h1 { font-size: 1.3rem; }
+.login label { display: grid; gap: 4px; font-size: .85rem; color: var(--muted); }
+.login input {
+  width: 100%; padding: 10px; border: 1px solid var(--line); border-radius: 8px; background: #fff; color: var(--ink); font-size: 1rem;
+}
+.login .error { margin: 0; min-height: 1.2em; color: var(--danger); font-size: .9rem; }
+.login button.primary { padding: 11px 14px; font-weight: 600; }
+
+/* Móvil */
+@media (max-width: 760px) {
+  .top { grid-template-columns: 1fr auto; padding: 8px 12px; }
+  .brand .sub { display: none; }
+  .search { grid-column: 1 / -1; grid-row: 2; }
+  .actions button { padding: 6px 10px; font-size: .85rem; }
+  .floors { padding: 8px 12px 0; }
+  .layout { grid-template-columns: 1fr; padding: 8px 12px; gap: 10px; }
+  .row2 { grid-template-columns: 1fr; }
+  .layout.searching .panel { order: -1; } /* en el móvil, la respuesta antes que el plano */
+  .fab { right: 12px; bottom: 12px; }
+  /* El botón flotante no tapa el plano ni la 3D: hueco abajo y la 3D acaba por encima del botón. */
+  .layout { padding-bottom: 76px; }
+  .view3d { height: 55vh; height: clamp(260px, calc(100svh - 300px), 62vh); }
+  .label3d { font-size: .66rem; padding: 1px 6px; }
+  .floor3d { font-size: .7rem; padding: 3px 8px; }
+}
