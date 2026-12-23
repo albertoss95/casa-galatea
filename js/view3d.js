@@ -216,62 +216,123 @@
       decos.push({ el: le, def: d, floorId: f.def.id });
     }
 
-    // El coche: maqueta sencilla de un BMW X1 (SUV compacto) gris oscuro mate, hecha en metros: carrocería
-    // baja con los cantos redondeados y el capó corto inclinado, encima una cabina más corta y estrecha
-    // (retrasada respecto al morro) de cristales oscuros con el techo gris oscuro, 4 ruedas negras que asoman
-    // por los lados (batalla 2,67 m) y faros blancos y pilotos rojos pequeños. Con la escala del plano
-    // (InvSeed.SCALE unidades por metro) en los tres ejes, para que no quede aplastado: 4,50 x 1,85 x 1,60 m.
+    // El coche: maqueta sencilla de un BMW X1 gris oscuro mate, hecha en metros (4,50 x 1,85 x 1,60 m) y pasada
+    // con la escala del plano (InvSeed.SCALE unidades por metro) en los tres ejes, para que no quede aplastado.
+    // Carrocería, cabina y techo: perfiles de lado (Shape) extruidos a lo ancho con los cantos biselados: morro
+    // alto con el capó corto inclinado, pasos de rueda recortados, parabrisas inclinado, techo largo con barras
+    // plateadas y un alerón pequeño, luneta inclinada. En los lados, el montante de atrás del color de la
+    // carrocería con el «Hofmeister kink» (la esquina de atrás del cristal, en punta hacia atrás). Delante, el
+    // doble riñón (dos rectángulos redondeados oscuros con marco cromado) entre faros finos en ángulo; detrás,
+    // pilotos rojos en L tumbada. Pasos de rueda negros y 4 ruedas negras con llantas claras.
+    // Ejes del coche: x a lo largo (+x = morro), y hacia arriba, z a lo ancho.
     // Debajo, una sombra suave en una losa del color del aparcamiento. No se puede tocar (no va en pickables).
     function addCar(f, d) {
-      var L = d.h / window.InvSeed.SCALE, H = d.height || 1.6, hl = L / 2, hw = d.w / window.InvSeed.SCALE / 2;
-      var g = new THREE.Group(), U = window.InvSeed.SCALE;
-      var paint = new THREE.MeshPhongMaterial({ color: C.carPaint, specular: 0x26292d, shininess: 8, transparent: true, opacity: 1 });
-      var glass = new THREE.MeshPhongMaterial({ color: 0x0c0f13, specular: 0x5a646e, shininess: 60, transparent: true, opacity: 1 });
-      var roofM = mat(0x2b2e33), tyre = mat(0x0a0a0b);
-      var head = new THREE.MeshBasicMaterial({ color: 0xffffff, transparent: true, opacity: 1 });
-      var tail = new THREE.MeshBasicMaterial({ color: 0xd42f28, transparent: true, opacity: 1 });
-      f.mats.push(paint, glass, roofM, tyre, head, tail);
+      var U = window.InvSeed.SCALE, L = d.h / U, W = d.w / U, H = d.height || 1.6, hl = L / 2, hw = W / 2;
+      var g = new THREE.Group();
+      var phong = function (color, spec, shin) {
+        return new THREE.MeshPhongMaterial({ color: color, specular: spec, shininess: shin, transparent: true, opacity: 1 });
+      };
+      var paint = phong(0x2a2d31, 0x2c3035, 10), glass = phong(0x0b0e12, 0x6a7480, 70), chrome = phong(0xc9cdd3, 0xffffff, 90);
+      var black = mat(0x141517), tyre = mat(0x0a0a0b), rimM = mat(0xb4b9bf), railM = mat(0xbfc3c8), plate = mat(0xf1f1ee);
+      var head = new THREE.MeshBasicMaterial({ color: 0xf4f7ff, transparent: true, opacity: 1 });
+      var tail = new THREE.MeshBasicMaterial({ color: 0xc8231d, transparent: true, opacity: 1 });
+      f.mats.push(paint, glass, chrome, black, tyre, rimM, railM, plate, head, tail);
       var shape = function (pts) { return new THREE.Shape(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); })); };
-      // Perfil de lado (x: del maletero -hl al morro +hl; y: altura en m) extruido a lo ancho con un bisel B
-      // que redondea los cantos (el bisel suma B por cada lado, así que el perfil va B hacia dentro).
-      var B = 0.07;
-      var prism = function (pts, width, m) {
-        var geo = new THREE.ExtrudeGeometry(shape(pts), { depth: width - 2 * B, bevelEnabled: true, bevelThickness: B,
-          bevelSize: B, bevelSegments: 2, curveSegments: 4 });
-        geo.translate(0, 0, -(width - 2 * B) / 2);
-        return new THREE.Mesh(geo, m);
+      var rrect = function (a, y0, b, y1, r) {
+        var x0 = Math.min(a, b), x1 = Math.max(a, b), s = new THREE.Shape();
+        s.moveTo(x0 + r, y0); s.lineTo(x1 - r, y0); s.quadraticCurveTo(x1, y0, x1, y0 + r); s.lineTo(x1, y1 - r);
+        s.quadraticCurveTo(x1, y1, x1 - r, y1); s.lineTo(x0 + r, y1); s.quadraticCurveTo(x0, y1, x0, y1 - r);
+        s.lineTo(x0, y0 + r); s.quadraticCurveTo(x0, y0, x0 + r, y0);
+        return s;
       };
-      var WR = 0.36, WT = 0.22, bodyW = 2 * hw - 0.1, belt = 1.0, glassTop = H - 0.16;
-      // Carrocería: desde 0,18 m del suelo hasta la cintura (~0,82 m), con el capó corto bajando hacia el morro.
-      var bb = 0.18 + B, bt = belt - B, nose = hl - B, rear = -hl + B;
-      g.add(prism([[rear, bb], [nose, bb], [nose, 0.74], [hl - 0.95, bt], [rear, bt]], bodyW, paint));
-      // Cabina de cristales oscuros (~0,6 m): parabrisas inclinado, retrasada del morro y más estrecha.
-      g.add(prism([[hl - 1.05, belt - 0.02], [hl - 1.75, glassTop - B], [-hl + 0.45, glassTop - B], [-hl + 0.2, belt - 0.02]],
-        bodyW - 0.2, glass));
-      // Techo gris oscuro, una placa fina encima de la cabina.
-      g.add(prism([[hl - 1.7, glassTop - 0.02 + B], [-hl + 0.4, glassTop - 0.02 + B], [-hl + 0.42, H - B], [hl - 1.76, H - B]],
-        bodyW - 0.22, roofM));
-      // 4 ruedas negras en los ejes (batalla 2,67 m) que asoman por los lados de la carrocería.
-      var wg = new THREE.CylinderGeometry(WR, WR, WT, 16);
-      wg.rotateX(Math.PI / 2);
-      var fa = 2.67 / 2 - 0.03, ra = -2.67 / 2 - 0.03;
-      [[fa, 1], [fa, -1], [ra, 1], [ra, -1]].forEach(function (w) {
-        var wm = new THREE.Mesh(wg, tyre);
-        wm.name = 'wheel';
-        wm.position.set(w[0], WR, w[1] * (hw - WT / 2));
-        g.add(wm);
+      var add = function (geo, m) { var mesh = new THREE.Mesh(geo, m); g.add(mesh); return mesh; };
+      // Perfil de lado (x, y) extruido a lo ancho, centrado en z = 0. El bisel b redondea los cantos y suma b
+      // por fuera del perfil, así que los perfiles de abajo van dibujados b hacia dentro de la medida final.
+      var prism = function (s, width, m, b) {
+        var geo = new THREE.ExtrudeGeometry(s, { depth: width - 2 * b, bevelEnabled: b > 0, bevelThickness: b, bevelSize: b,
+          bevelSegments: 2, curveSegments: 8 });
+        geo.translate(0, 0, -(width - 2 * b) / 2);
+        return add(geo, m);
+      };
+      // Piezas planas en la cara de delante (front) o de detrás, dibujadas en (z, y) y con grosor hacia fuera.
+      var face = function (shapes, x0, depth, m, front) {
+        var geo = new THREE.ExtrudeGeometry(shapes, { depth: depth, bevelEnabled: false, curveSegments: 6 });
+        geo.rotateY(front ? Math.PI / 2 : -Math.PI / 2);
+        geo.translate(x0, 0, 0);
+        return add(geo, m);
+      };
+      // Piezas planas en los dos lados de la cabina (cada lado una malla con su copia en espejo).
+      var sides = function (shapes, z, m) {
+        [1, -1].forEach(function (sg) {
+          var geo = new THREE.ExtrudeGeometry(shapes, { depth: 0.01, bevelEnabled: false });
+          geo.translate(0, 0, sg > 0 ? z : -z - 0.01);
+          add(geo, m);
+        });
+      };
+      var pair = function (fn) { return [fn(1), fn(-1)]; };
+      var arc = function (pts, cx, cy, r, a0, a1, n) {
+        for (var i = 0; i <= n; i++) { var a = a0 + (a1 - a0) * i / n; pts.push([cx + r * Math.cos(a), cy + r * Math.sin(a)]); }
+        return pts;
+      };
+      var WR = 0.36, WT = 0.24, fa = hl - 0.86, ra = fa - 2.67, AR = 0.47, bodyW = 2 * hw - 0.05;
+      // Carrocería (bisel 0,05): de 0,24 m del suelo a la cintura (~1,04 m), con los pasos de rueda recortados,
+      // el morro casi vertical y el capó corto subiendo hasta el parabrisas.
+      var F = hl - 0.05, R = -hl + 0.05, body = [[R + 0.05, 0.29], [ra - AR, 0.29]];
+      arc(body, ra, 0.36, AR, Math.PI, 0, 12);
+      body.push([ra + AR, 0.29], [fa - AR, 0.29]);
+      arc(body, fa, 0.36, AR, Math.PI, 0, 12);
+      body.push([fa + AR, 0.29], [F - 0.06, 0.29], [F, 0.38], [F, 0.78], [F - 0.08, 0.84], [F - 0.6, 0.9], [hl - 1.15, 0.95],
+        [-1.9, 0.99], [R + 0.06, 0.97], [R, 0.9], [R, 0.38]);
+      prism(shape(body), bodyW, paint, 0.05);
+      // Cabina de cristales oscuros (bisel 0,03): parabrisas inclinado, techo largo, luneta inclinada.
+      var cabW = 1.5;
+      prism(shape([[1.12, 0.94], [0.3, 1.44], [-1.66, 1.44], [-2.0, 1.0], [-2.0, 0.94]]), cabW, glass, 0.03);
+      // Techo del color de la carrocería, con el alerón pequeño encima de la luneta.
+      prism(shape([[0.24, 1.46], [-1.7, 1.46], [-1.84, 1.47], [-1.86, 1.51], [-1.6, 1.53], [0.26, 1.52], [0.36, 1.48]]), cabW, paint, 0.02);
+      // Barras de techo plateadas (arriba del todo, a 1,60 m), con sus patas.
+      [0.64, -0.64].forEach(function (z) {
+        g.add(box(1.6, 0.03, 0.05, railM, -0.65, H - 0.015, z));
+        g.add(box(0.1, 0.06, 0.05, railM, 0.1, H - 0.03, z), box(0.1, 0.06, 0.05, railM, -1.4, H - 0.03, z));
       });
-      // Faros y pilotos: dos rectángulos pequeños en la cara de delante / de detrás, cada pareja en una malla.
-      var lights = function (y0, y1, xFace, m) {
-        var zs = [[-bodyW / 2 + 0.12, -bodyW / 2 + 0.48], [bodyW / 2 - 0.48, bodyW / 2 - 0.12]];
-        var rs = zs.map(function (z) { return shape([[z[0], y0], [z[1], y0], [z[1], y1], [z[0], y1]]); });
-        var geo = new THREE.ExtrudeGeometry(rs, { depth: 0.03, bevelEnabled: false });
-        geo.rotateY(xFace > 0 ? -Math.PI / 2 : Math.PI / 2);
-        geo.translate(xFace, 0, 0);
-        g.add(new THREE.Mesh(geo, m));
-      };
-      lights(0.6, 0.7, hl + 0.02, head);
-      lights(0.78, 0.88, -hl - 0.02, tail);
+      // Montante del parabrisas y montante de atrás con el «Hofmeister kink», del color de la carrocería.
+      sides([shape([[1.05, 0.98], [0.33, 1.42], [0.23, 1.42], [0.95, 0.98]]),
+        shape([[-1.36, 1.0], [-1.97, 0.98], [-1.69, 1.42], [-1.12, 1.42], [-1.48, 1.24], [-1.62, 1.21], [-1.5, 1.09], [-1.36, 1.05]])], cabW / 2, paint);
+      // Retrovisores.
+      [1, -1].forEach(function (sg) { g.add(box(0.14, 0.1, 0.17, paint, 1.0, 1.1, sg * (cabW / 2 + 0.085))); });
+      // Pasos de rueda negros (por dentro también, como el guardabarros) y moldura negra baja entre ellos.
+      var archs = [fa, ra].map(function (x) {
+        var pts = arc([], x, 0.36, AR, -0.12, Math.PI + 0.12, 14);
+        return shape(arc(pts, x, 0.36, WR + 0.01, Math.PI + 0.12, -0.12, 14));
+      });
+      var ag = new THREE.ExtrudeGeometry(archs, { depth: W, bevelEnabled: false });
+      ag.translate(0, 0, -hw);
+      add(ag, black);
+      [1, -1].forEach(function (sg) { g.add(box(fa - ra - 2 * AR + 0.04, 0.1, 0.02, black, (fa + ra) / 2, 0.3, sg * (bodyW / 2 - 0.005))); });
+      // 4 ruedas negras en los ejes (batalla 2,67 m) con llantas claras por fuera.
+      var wg = new THREE.CylinderGeometry(WR, WR, WT, 20), rg = new THREE.CylinderGeometry(0.24, 0.24, 0.02, 18), hg = new THREE.CylinderGeometry(0.07, 0.07, 0.03, 10);
+      wg.rotateX(Math.PI / 2); rg.rotateX(Math.PI / 2); hg.rotateX(Math.PI / 2);
+      [[fa, 1], [fa, -1], [ra, 1], [ra, -1]].forEach(function (w) {
+        var zc = w[1] * (hw - 0.04 - WT / 2), wm = new THREE.Mesh(wg, tyre);
+        wm.name = 'wheel';
+        wm.position.set(w[0], WR, zc);
+        var rm = new THREE.Mesh(rg, rimM), hm = new THREE.Mesh(hg, black);
+        rm.position.set(w[0], WR, zc + w[1] * (WT / 2 + 0.005));
+        hm.position.set(w[0], WR, zc + w[1] * (WT / 2 + 0.01));
+        g.add(wm, rm, hm);
+      });
+      // Delante (cara x = hl): doble riñón con marco cromado, faros finos en ángulo, matrícula y toma de aire.
+      face(pair(function (s) { return rrect(s * 0.03, 0.52, s * 0.29, 0.77, 0.07); }), hl - 0.01, 0.03, chrome, true);
+      face(pair(function (s) { return rrect(s * 0.055, 0.545, s * 0.265, 0.745, 0.05); }), hl, 0.03, black, true);
+      face(pair(function (s) { return shape([[s * 0.34, 0.66], [s * 0.82, 0.7], [s * 0.84, 0.77], [s * 0.36, 0.765]]); }), hl - 0.01, 0.025, head, true);
+      face([rrect(-0.7, 0.39, 0.7, 0.49, 0.04)], hl - 0.01, 0.02, black, true);
+      face([rrect(-0.26, 0.4, 0.26, 0.5, 0.01)], hl, 0.025, plate, true);
+      // Detrás (cara x = -hl): pilotos en L tumbada y matrícula.
+      face(pair(function (s) {
+        return shape([[s * 0.4, 0.84], [s * 0.78, 0.84], [s * 0.78, 0.74], [s * 0.86, 0.74], [s * 0.86, 0.89], [s * 0.4, 0.89]]);
+      }), -hl + 0.015, 0.02, tail, false);
+      face([rrect(-0.26, 0.55, 0.26, 0.65, 0.01)], -hl + 0.015, 0.02, plate, false);
+      // Moldura cromada a lo largo de la base de los cristales laterales, hasta el quiebro de atrás.
+      sides([shape([[1.0, 1.045], [-1.37, 1.045], [-1.6, 1.195], [-1.63, 1.215], [-1.36, 1.07], [1.0, 1.07]])], cabW / 2 + 0.002, chrome);
       g.position.set(d.x + d.w / 2 - 50, 0.32, d.y + d.h / 2 - 30);
       g.rotation.y = d.front === 'up' ? Math.PI / 2 : -Math.PI / 2; // morro (+x del coche) hacia y + h del plano
       g.scale.set(U, U, U);
@@ -770,12 +831,15 @@
         };
       },
       // Vista cercana del coche con la casa al lado (para la captura del aparcamiento).
-      // close: solo el coche, de tres cuartos por delante.
+      // close: solo el coche, de tres cuartos por delante; 'side': solo el coche, de lado (desde fuera de la casa).
       carView: function (close) {
         if (!carGroup) return;
         fly = null;
         var c = new THREE.Box3().setFromObject(carGroup).getCenter(new THREE.Vector3());
-        if (close) {
+        if (close === 'side') {
+          controls.target.copy(c);
+          camera.position.set(c.x + 46, c.y + 4, c.z);
+        } else if (close) {
           controls.target.copy(c);
           camera.position.set(c.x + 38, c.y + 20, c.z + 50);
         } else {

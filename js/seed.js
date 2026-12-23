@@ -94,9 +94,9 @@
     // Todo el lateral derecho de la casa, también junto a la franja del estudio.
     { floorId: 'ext', kind: 'area', name: 'Aparcamiento', tone: 'paving', x: 90, y: 0, w: 24, h: 59 },
     // El coche (un BMW X1 gris oscuro: 4,5 x 1,85 m, 1,6 m de alto) aparcado a lo largo del aparcamiento, a escala
-    // (8 unidades = 1 m), lejos de la puerta de entrada y con el morro hacia abajo (front: 'down' = hacia y + h).
+    // (8 unidades = 1 m), centrado en el aparcamiento y con el morro hacia abajo (front: 'down' = hacia y + h).
     // height: su alto en metros; la 3D lo pasa con la misma escala vertical que las paredes (STOREY_M).
-    { floorId: 'ext', kind: 'car', name: 'BMW X1', front: 'down', height: 1.6, x: 95, y: 19, w: 14.8, h: 36 },
+    { floorId: 'ext', kind: 'car', name: 'BMW X1', front: 'down', height: 1.6, x: 94.6, y: 11.5, w: 14.8, h: 36 },
     { floorId: 'ext', kind: 'outline', name: 'Casa', label: true, only2d: true, x: 21, y: 0, w: 69, h: 47 },
     { floorId: 'ext', kind: 'outline', name: 'Baño, almacén y estudio', only2d: true, x: 21, y: 47, w: 69, h: 12 },
     { floorId: 'ext', kind: 'outline', name: 'Porche', label: true, only2d: true, x: 9, y: 0, w: 12, h: 47 },

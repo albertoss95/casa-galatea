@@ -1,5 +1,5 @@
 /* Modo sin conexión: guarda la app (no los datos, que van en IndexedDB). */
-var CACHE = 'inventario-casa-v10';
+var CACHE = 'inventario-casa-v11';
 var FILES = [
   './', './index.html', './css/styles.css', './js/text.js', './js/seed.js', './js/plano.js',
   './js/config.js', './js/cloud.js', './js/cloud-store.js', './js/storage.js', './js/app.js',
