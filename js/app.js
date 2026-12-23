@@ -258,8 +258,9 @@
     // Debajo de las habitaciones: zonas de fuera, contornos y el porche (solo orientación, no se tocan).
     var fx = fixturesOf(ui.floorId);
     m.setAttribute('viewBox', viewBoxOf(fx));
-    var ON_TOP = ['stairs', 'door', 'open', 'part'];
+    var ON_TOP = ['stairs', 'well', 'door', 'open', 'part'];
     fx.filter(function (f) { return ON_TOP.indexOf(f.kind) === -1; }).forEach(function (f) {
+      if (f.kind === 'car') { m.append(carIcon(f)); return; }
       var g = sv('g', { class: 'fixture ' + f.kind + (f.tone ? ' ' + f.tone : ''), 'data-fixture': f.name, 'aria-hidden': 'true' });
       var kidney = f.shape === 'kidney';
       if (kidney) g.append(sv('path', { d: kidneyPath(f) }));
@@ -323,6 +324,16 @@
       g.append(stairsArrow(f));
       m.append(g);
     });
+    // Hueco de escalera (donde llega una escalera de otra planta): solo el contorno y su nombre.
+    fx.filter(function (f) { return f.kind === 'well'; }).forEach(function (f) {
+      var g = sv('g', { class: 'fixture well', 'data-fixture': f.name, 'aria-hidden': 'true' });
+      g.append(sv('rect', { x: f.x, y: f.y, width: f.w, height: f.h }));
+      var cx = f.x + f.w / 2, cy = f.y + f.h / 2, t = sv('text', { x: cx, y: cy, 'text-anchor': 'middle' });
+      if (f.h > f.w) t.setAttribute('transform', 'rotate(90 ' + cx + ' ' + cy + ')');
+      t.textContent = f.name;
+      g.append(t);
+      m.append(g);
+    });
     onTopLabels.forEach(function (o) {
       var g = sv('g', { class: 'toplabel' + (/ hl/.test(o.cls) ? ' hl' : ''), 'aria-hidden': 'true' });
       o.texts.forEach(function (t) { g.append(t); });
@@ -380,6 +391,33 @@
     return [x0, y0, x1 - x0, y1 - y0].join(' ');
   }
 
+  // El coche visto desde arriba, a lo largo de y: ruedas, carrocería, parabrisas, techo, luneta,
+  // faros delante y pilotos rojos detrás (front: 'down' = el morro en y + h). No recibe toques.
+  function carIcon(f) {
+    var g = sv('g', { class: 'fixture car', 'data-fixture': f.name, 'aria-hidden': 'true' });
+    var down = f.front !== 'up', L = f.h, W = f.w;
+    var at = function (t) { return down ? f.y + L - t : f.y + t; }; // t: distancia desde el morro
+    var span = function (t0, t1) { return { y: Math.min(at(t0), at(t1)), height: Math.abs(t1 - t0) }; };
+    var rect = function (cls, x, w, t0, t1, rx) { return sv('rect', Object.assign({ class: cls, x: x, width: w, rx: rx || 0 }, span(t0, t1))); };
+    var trap = function (cls, t0, t1, in0, in1) {
+      var p = [[f.x + in0, at(t0)], [f.x + W - in0, at(t0)], [f.x + W - in1, at(t1)], [f.x + in1, at(t1)]];
+      return sv('path', { class: cls, d: 'M ' + p.map(function (q) { return q[0].toFixed(2) + ' ' + q[1].toFixed(2); }).join(' L ') + ' Z' });
+    };
+    [L * 0.19, L * 0.78].forEach(function (a) {
+      g.append(rect('wheel', f.x - 0.5, 1.8, a - 2.8, a + 2.8, 0.5), rect('wheel', f.x + W - 1.3, 1.8, a - 2.8, a + 2.8, 0.5));
+    });
+    g.append(rect('body', f.x, W, 0, L, 2.6),
+      trap('glass', L * 0.31, L * 0.42, 1.3, 2.1),
+      rect('roof', f.x + 2.1, W - 4.2, L * 0.42, L * 0.86, 1),
+      trap('glass', L * 0.86, L * 0.95, 2.1, 1.5),
+      rect('head', f.x + 1.1, 3, 0.25, 1.2, 0.5), rect('head', f.x + W - 4.1, 3, 0.25, 1.2, 0.5),
+      rect('tail', f.x + 1.1, 2.6, L - 1.1, L - 0.25, 0.3), rect('tail', f.x + W - 3.7, 2.6, L - 1.1, L - 0.25, 0.3));
+    var t = sv('text', { class: 'tag', x: f.x + W / 2, y: at(L * 0.64), 'text-anchor': 'middle' });
+    t.textContent = f.name;
+    g.append(t);
+    return g;
+  }
+
   // Piscina con forma de alubia: la curva suave por su contorno (seed.js, outline), la misma que en la 3D.
   function kidneyPath(f) {
     var c = Seed.smoothOutline(f), n = function (v) { return v.toFixed(2); };
@@ -399,24 +437,26 @@
       t = sv('text', { x: tail, y: my, 'text-anchor': left ? 'end' : 'start' });
     } else {
       var mx = f.x + 1, tl = left ? f.y + f.h - 1 : f.y + 1;
-      var fr = left ? tl - 2.4 : tl + 2.4, tt = left ? f.y + 1.2 : f.y + f.h - 1.2, s2 = left ? 1 : -1;
+      var fr = f.down ? tl : left ? tl - 2.4 : tl + 2.4, tt = left ? f.y + 1.2 : f.y + f.h - 1.2, s2 = left ? 1 : -1;
       g.append(sv('line', { x1: mx, y1: fr, x2: mx, y2: tt }));
       head = [mx - a, tt + s2 * a * 1.4, mx, tt, mx + a, tt + s2 * a * 1.4];
-      t = sv('text', { x: mx + 1, y: tl });
+      t = f.down ? sv('text', { x: f.x + f.w / 2 + 0.8, y: f.y + f.h / 2, 'text-anchor': 'middle',
+        transform: 'rotate(90 ' + (f.x + f.w / 2 + 0.8) + ' ' + (f.y + f.h / 2) + ')' }) : sv('text', { x: mx + 1, y: tl });
     }
     g.append(sv('polyline', { points: head.join(' ') }));
-    t.textContent = 'sube';
+    t.textContent = f.down ? 'baja al sótano' : 'sube';
     g.append(t);
     return g;
   }
   // Puerta: hueco en la pared, hoja abierta hacia dentro y el arco de su giro.
   // hinge 'top-right': bisagras arriba en la pared derecha (x + w); se abre hacia la izquierda.
+  // 'bottom-right': bisagras abajo (y + h) en esa misma pared.
   function doorGeom(f) {
-    var hx = f.x + f.w, hy = f.y, r = f.h;
+    var hx = f.x + f.w, r = f.h, bottom = f.hinge === 'bottom-right', hy = bottom ? f.y + f.h : f.y, s = bottom ? -1 : 1;
     return {
-      opening: { x1: hx, y1: hy, x2: hx, y2: hy + r },
+      opening: { x1: hx, y1: Math.min(hy, hy + s * r), x2: hx, y2: Math.max(hy, hy + s * r) },
       leaf: { x1: hx, y1: hy, x2: hx - r, y2: hy },
-      swing: 'M ' + (hx - r) + ' ' + hy + ' A ' + r + ' ' + r + ' 0 0 0 ' + hx + ' ' + (hy + r)
+      swing: 'M ' + (hx - r) + ' ' + hy + ' A ' + r + ' ' + r + ' 0 0 ' + (bottom ? 1 : 0) + ' ' + hx + ' ' + (hy + s * r)
     };
   }
 

@@ -112,6 +112,16 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
 .fixture.stairs .up text { font-size: 1.5px; font-style: normal; font-weight: 600; fill: #4f5a54; dominant-baseline: middle; }
 .fixture.area.water path { fill: #d6eaf2; stroke: #8fc2d6; stroke-width: .3; }
 .fixture.outline text { fill: #7d8780; }
+.fixture.well rect { fill: rgba(255, 255, 255, .45); stroke: #7d8780; stroke-dasharray: 1 .7; }
+.fixture.well text { font-size: 1.4px; fill: #5d6b64; dominant-baseline: middle; }
+.fixture.car rect, .fixture.car path { stroke: none; }
+.fixture.car .wheel { fill: #2b2f33; }
+.fixture.car .body { fill: #34476b; stroke: #22304b; stroke-width: .3; }
+.fixture.car .roof { fill: #2c3d5d; }
+.fixture.car .glass { fill: #1f2a36; }
+.fixture.car .head { fill: #fff6d6; }
+.fixture.car .tail { fill: #d23a32; }
+.fixture.car text.tag { font-size: 1.6px; font-style: normal; font-weight: 600; fill: #e8edf4; dominant-baseline: middle; }
 /* Cocina y salón sin tabique: se tapa la línea entre las dos y queda una discontinua suave. */
 .fixture.open line.gap { stroke: var(--room); stroke-width: 1; }
 .fixture.open line.seam { stroke: #aab2ad; stroke-width: .25; stroke-dasharray: .9 .9; }

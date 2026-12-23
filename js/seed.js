@@ -16,13 +16,13 @@
 
   var floors = [
     { id: 'sot', name: 'Sótano', order: 1, level: -1,
-      note: 'Debajo de la cocina, con su misma planta.' },
+      note: 'Debajo de la cocina, con su misma planta. Se baja por la escalera estrecha del porche, que llega junto a su pared.' },
     { id: 'pb', name: 'Planta baja', order: 2, level: 0,
-      note: 'Cocina y salón comedor en un solo espacio abierto; a lo largo del lado de abajo, baño, almacén y estudio; armario bajo la escalera. La entrada está en la pared del salón que da al aparcamiento. El porche se dibuja solo como contorno.' },
+      note: 'Cocina y salón comedor en un solo espacio abierto; a lo largo del lado de abajo, baño, almacén y estudio; armario bajo la escalera. La entrada está en la pared del salón que da al aparcamiento; la cocina y el baño tienen también puerta a la calle. En el porche, pegada a la cocina, baja una escalera estrecha al sótano. El porche se dibuja solo como contorno.' },
     { id: 'p1', name: 'Planta 1', order: 3, level: 1,
       note: 'Según el croquis oficial, con los dormitorios 2 y 3 unidos en uno (Dormitorio 2, sin tabique entre ellos): dos dormitorios y un baño. El rellano con la escalera se dibuja solo como contorno.' },
     { id: 'bc', name: 'Bajo cubierta', order: 4, level: 2,
-      note: 'Según el croquis oficial: salón, baño y dormitorio.' },
+      note: 'Según el croquis oficial: salón, baño y dormitorio. Es la última planta: la escalera de la planta 1 llega aquí y no sigue subiendo.' },
     { id: 'ext', name: 'Exterior y anexos', order: 5, level: 0, outdoor: true,
       note: 'Solo para orientarse: el jardín con la piscina (con su forma de alubia del Catastro), junto a la cocina, y el aparcamiento, a todo el lado derecho de la casa, con la puerta de entrada. Aquí no se guardan cosas.' }
   ];
@@ -55,22 +55,34 @@
   ];
 
   // kind: 'stairs' (peldaños a lo largo del lado largo; up: hacia dónde sube, 'left' = hacia x),
+  // down: true = baja (a la planta de abajo; up dice entonces hacia dónde baja),
+  // 'well' (hueco de escalera: solo su contorno, con nombre, sin peldaños),
   // 'outline' (contorno; label: true = con nombre), 'area' (zona de orientación con nombre;
   // tone: grass, water o paving; shape: 'kidney' = forma de alubia, con outline: su contorno en
   // fracciones del recuadro), 'door' (puerta con su giro;
-  // hinge: esquina de las bisagras), 'open' (paso abierto sin tabique: línea de x,y a x+w,y+h).
+  // hinge: esquina de las bisagras, 'top-right' o 'bottom-right'; el hueco va en x + w), 'open' (paso abierto sin tabique: línea de x,y a x+w,y+h).
   // 'part' (trozo más de la habitación roomId, pegado a ella y sin tabique en medio: se dibuja
-  // y se toca como la habitación). only2d: solo en el plano 2D (en la 3D ya lo dibuja la planta baja).
+  // y se toca como la habitación). 'car' (el coche, visto desde arriba en 2D y como maqueta en la 3D;
+  // front: hacia dónde mira el morro, 'down' o 'up'). only2d: solo en el plano 2D (en la 3D ya lo dibuja la planta baja).
   // Fuera, las zonas salen de la cuadrícula (x < 0 o x > 100): la casa no se mueve.
   var fixtures = [
     { floorId: 'pb', kind: 'outline', name: 'Porche de la entrada', x: 9, y: 0, w: 12, h: 47 },
     { floorId: 'pb', kind: 'stairs', name: 'Escalera', up: 'left', x: 45, y: 1, w: 29, h: 7 },
     { floorId: 'pb', kind: 'open', name: 'Cocina y salón abiertos', x: 51, y: 17, w: 0, h: 30 },
     { floorId: 'pb', kind: 'door', name: 'Puerta de entrada', hinge: 'top-right', x: 83, y: 2, w: 7, h: 7 },
+    // Escalera muy estrecha al sótano, en la mitad del porche pegada a la pared de la cocina: baja hacia y + h.
+    { floorId: 'pb', kind: 'stairs', name: 'Escalera al sótano', down: true, up: 'right', x: 15, y: 10, w: 6, h: 30 },
+    // Puertas a la calle en la pared x = 21: la de la cocina al porche (junto a la escalera) y la del baño.
+    { floorId: 'pb', kind: 'door', name: 'Puerta de la cocina', hinge: 'top-right', x: 16, y: 2, w: 5, h: 5 },
+    { floorId: 'pb', kind: 'door', name: 'Puerta del baño', hinge: 'bottom-right', x: 15, y: 52, w: 6, h: 6 },
+    // En el sótano, dónde llega esa escalera (fuera de su planta, pegada a la pared x = 21) y el paso a él.
+    { floorId: 'sot', kind: 'well', name: 'Escalera de la planta baja', x: 15, y: 10, w: 6, h: 30 },
+    { floorId: 'sot', kind: 'open', name: 'Paso de la escalera', x: 21, y: 32, w: 0, h: 8 },
     { floorId: 'p1', kind: 'outline', name: 'Rellano', x: 40, y: 0, w: 36, h: 17 },
     { floorId: 'p1', kind: 'stairs', name: 'Escalera', up: 'left', x: 41, y: 1, w: 34, h: 7 },
     { floorId: 'p1', kind: 'part', name: 'Dormitorio 2', roomId: 'p1-dorm2', x: 40, y: 24, w: 11, h: 23 },
-    { floorId: 'bc', kind: 'stairs', name: 'Escalera', up: 'left', x: 46, y: 1, w: 20, h: 7 },
+    // Bajo cubierta es la última planta: solo el hueco por donde llega la escalera de la planta 1.
+    { floorId: 'bc', kind: 'well', name: 'Hueco de la escalera', x: 46, y: 1, w: 20, h: 7 },
     { floorId: 'ext', kind: 'area', name: 'Jardín', tone: 'grass', x: -15, y: 0, w: 24, h: 59 },
     // Piscina: la alubia del Catastro (consulta gráfica de 12-11-2026), girada como la casa (el lado
     // largo de la parcela, del fondo a la calle, es aquí el eje x) y sin espejo. En el Catastro mide
@@ -81,10 +93,15 @@
         [0.63, 0.89], [0.55, 0.94], [0.47, 0.97], [0.36, 1.00], [0.23, 1.00], [0.10, 0.94], [0.02, 0.82], [0.00, 0.71]] },
     // Todo el lateral derecho de la casa, también junto a la franja del estudio.
     { floorId: 'ext', kind: 'area', name: 'Aparcamiento', tone: 'paving', x: 90, y: 0, w: 24, h: 59 },
+    // El coche (un BMW X1: 4,5 x 1,85 m, 1,6 m de alto) aparcado a lo largo del aparcamiento, a escala
+    // (8 unidades = 1 m), lejos de la puerta de entrada y con el morro hacia abajo (front: 'down' = hacia y + h).
+    { floorId: 'ext', kind: 'car', name: 'BMW X1', front: 'down', x: 95, y: 19, w: 14.8, h: 36 },
     { floorId: 'ext', kind: 'outline', name: 'Casa', label: true, only2d: true, x: 21, y: 0, w: 69, h: 47 },
     { floorId: 'ext', kind: 'outline', name: 'Baño, almacén y estudio', only2d: true, x: 21, y: 47, w: 69, h: 12 },
     { floorId: 'ext', kind: 'outline', name: 'Porche', label: true, only2d: true, x: 9, y: 0, w: 12, h: 47 },
-    { floorId: 'ext', kind: 'door', name: 'Puerta de entrada', hinge: 'top-right', only2d: true, x: 83, y: 2, w: 7, h: 7 }
+    { floorId: 'ext', kind: 'door', name: 'Puerta de entrada', hinge: 'top-right', only2d: true, x: 83, y: 2, w: 7, h: 7 },
+    { floorId: 'ext', kind: 'door', name: 'Puerta de la cocina', hinge: 'top-right', only2d: true, x: 16, y: 2, w: 5, h: 5 },
+    { floorId: 'ext', kind: 'door', name: 'Puerta del baño', hinge: 'bottom-right', only2d: true, x: 15, y: 52, w: 6, h: 6 }
   ];
 
   var items = [

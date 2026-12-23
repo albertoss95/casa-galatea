@@ -20,8 +20,11 @@
   var C = {
     bg: 0xefeae0, plate: 0xb9ad97, slab: 0xf3e9d6, wall: 0xc9b99b, wallGuess: 0xd6c9b0, edge: 0x5f6a64,
     sel: 0xcfe6dc, selWall: 0x2f6f5e, hl: 0xf5b45c, hlWall: 0xe08a1e,
-    water: 0x8fc6db, grass: 0xbcd59b, paving: 0xe3d9c5, stairs: 0xa8987a
+    water: 0x8fc6db, grass: 0xbcd59b, paving: 0xe3d9c5, stairs: 0xa8987a, carPaint: 0x2a3d63
   };
+  // El coche va a escala en planta; en altura, a la mitad de su alto real a escala. Las paredes están
+  // mucho más aplastadas (3,2 unidades para unos 2,6 m), pero con esa proporción no se reconocería.
+  var CAR_VS = 0.5;
 
   function webglOk() {
     try {
@@ -93,8 +96,19 @@
 
     // Escalera: peldaños a lo largo del lado largo, hasta algo más alto que las paredes.
     // up: 'left' = sube hacia x (el peldaño más alto en x); si no, hacia x + w.
+    // down: la escalera baja a la planta de abajo (el sótano) por un hueco en el suelo: cada peldaño, un
+    // bloque desde su huella hasta el suelo de esa planta (en la vista compacta); baja hacia x + w o y + h,
+    // o hacia x / y con up: 'left'.
     function addStairs(g, d, m, floorId) {
       var along = d.w >= d.h, len = along ? d.w : d.h, n = Math.max(4, Math.round(len / 2.4)), step = len / n;
+      if (d.down) {
+        for (var j = 0; j < n; j++) {
+          var kk = d.up === 'left' ? n - j : j + 1, topY = -(GAP_COMPACT - SLAB) * kk / n, bh = topY + GAP_COMPACT;
+          var dx = along ? d.x + step * (j + 0.5) : d.x + d.w / 2, dz = along ? d.y + d.h / 2 : d.y + step * (j + 0.5);
+          g.add(box(along ? step * 0.96 : d.w, bh, along ? d.h : step * 0.96, m, dx - 50, topY - bh / 2, dz - 30));
+        }
+        return;
+      }
       var toStart = d.up === 'left', first = 0, last = 0;
       for (var i = 0; i < n; i++) {
         var k = toStart ? n - i : i + 1;
@@ -147,11 +161,25 @@
         // Hoja abierta hacia dentro (bisagras arriba a la derecha) y el arco de su giro en el suelo.
         var dm = mat(C.selWall), lm = new THREE.LineBasicMaterial({ color: C.edge, transparent: true, opacity: 1 });
         f.mats.push(dm, lm);
-        var hx = d.x + d.w - 50, hz = d.y - 30, r = d.h, dh = WALL * 0.85;
-        g.add(box(r, dh, 0.25, dm, hx - r / 2, SLAB + dh / 2, hz + 0.4));
+        // hinge 'bottom-right': bisagras abajo (y + h), el arco hacia arriba.
+        var bot = d.hinge === 'bottom-right', sg = bot ? -1 : 1;
+        var hx = d.x + d.w - 50, hz = (bot ? d.y + d.h : d.y) - 30, r = d.h, dh = WALL * 0.85;
+        g.add(box(r, dh, 0.25, dm, hx - r / 2, SLAB + dh / 2, hz + sg * 0.4));
         var arc = [];
-        for (var a = 0; a <= 12; a++) { var t = Math.PI / 2 * a / 12; arc.push([hx - r * Math.cos(t), SLAB + 0.05, hz + r * Math.sin(t)]); }
+        for (var a = 0; a <= 12; a++) { var t = Math.PI / 2 * a / 12; arc.push([hx - r * Math.cos(t), SLAB + 0.05, hz + sg * r * Math.sin(t)]); }
         g.add(line(arc, lm));
+        return;
+      }
+      if (d.kind === 'car') { addCar(f, d); return; }
+      if (d.kind === 'well') {
+        // Hueco de escalera: losa baja del color de la escalera (bajo una habitación no se ve) y contorno discontinuo.
+        var wm2 = mat(C.stairs), wl = new THREE.LineDashedMaterial({ color: C.edge, dashSize: 1, gapSize: 0.7, transparent: true, opacity: 1 });
+        f.mats.push(wm2, wl);
+        g.add(box(d.w, 0.3, d.h, wm2, cx, 0.15, cz));
+        var wy = SLAB + 0.04, wxa = d.x - 50, wxb = d.x + d.w - 50, wza = d.y - 30, wzb = d.y + d.h - 30;
+        var wline = line([[wxa, wy, wza], [wxb, wy, wza], [wxb, wy, wzb], [wxa, wy, wzb], [wxa, wy, wza]], wl);
+        wline.computeLineDistances();
+        g.add(wline);
         return;
       }
       var tone = d.tone === 'water' ? C.water : d.tone === 'grass' ? C.grass : C.paving;
@@ -160,7 +188,7 @@
       var am = mat(tone);
       f.mats.push(am);
       if (d.shape === 'kidney') g.add(kidneyMesh(d, hgt, am));
-      else g.add(box(d.w, hgt, d.h, am, cx, hgt / 2, cz));
+      else minus(d, holesOf(f.fixtures)).forEach(function (q) { g.add(box(q.w, hgt, q.h, am, q.x + q.w / 2 - 50, hgt / 2, q.y + q.h / 2 - 30)); });
       if (d.kind === 'outline') {
         var em = new THREE.LineBasicMaterial({ color: C.edge, transparent: true, opacity: 1 });
         f.mats.push(em);
@@ -177,6 +205,84 @@
       le.textContent = d.name;
       labels.append(le);
       decos.push({ el: le, def: d, floorId: f.def.id });
+    }
+
+    // El coche: maqueta low-poly hecha en metros (carrocería con capó y techo, cabina de cristales
+    // oscuros, 4 ruedas, faros y pilotos rojos), a la escala del plano (d.h = su largo de 4,5 m) y
+    // aplastada en altura (CAR_VS), como las paredes de la 3D. Debajo, una sombra suave pintada en una
+    // losa opaca del color del aparcamiento. 9 mallas; no se puede tocar (no va en pickables).
+    function addCar(f, d) {
+      var g = new THREE.Group(), U = d.h / 4.5, Wm = d.w / U, hw = Wm / 2;
+      var paint = new THREE.MeshPhongMaterial({ color: C.carPaint, specular: 0x8fa3c0, shininess: 70, transparent: true, opacity: 1 });
+      var glass = new THREE.MeshPhongMaterial({ color: 0x18202b, specular: 0x9aaabb, shininess: 90, transparent: true, opacity: 1 });
+      var tyre = mat(0x23262b);
+      var head = new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: 1 });
+      var tail = new THREE.MeshBasicMaterial({ color: 0xd42f28, transparent: true, opacity: 1 });
+      f.mats.push(paint, glass, tyre, head, tail);
+      var shape = function (pts) { return new THREE.Shape(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); })); };
+      var prism = function (shapes, depth, m) {
+        var geo = new THREE.ExtrudeGeometry(shapes, { depth: depth, bevelEnabled: false });
+        geo.translate(0, 0, -depth / 2);
+        return new THREE.Mesh(geo, m);
+      };
+      // Perfil de lado: x del maletero (-2,25) al morro (2,25), y = altura en m. Carrocería y techo en una malla.
+      g.add(prism([shape([[-2.25, 0.3], [2.25, 0.3], [2.25, 0.72], [2.12, 0.9], [1.15, 1.02], [-2.2, 1.05], [-2.25, 0.92]]),
+        shape([[0.36, 1.47], [0.22, 1.6], [-1.7, 1.6], [-1.82, 1.47]])], Wm, paint));
+      g.add(prism(shape([[1.18, 1.0], [0.3, 1.48], [-1.8, 1.48], [-2.16, 1.03]]), Wm - 0.16, glass));
+      var wg = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14);
+      wg.rotateX(Math.PI / 2);
+      [[1.38, 1], [1.38, -1], [-1.3, 1], [-1.3, -1]].forEach(function (w) {
+        var wm = new THREE.Mesh(wg, tyre);
+        wm.position.set(w[0], 0.36, w[1] * (hw - 0.12));
+        g.add(wm);
+      });
+      // Faros y pilotos: dos rectángulos en la cara de delante / de detrás, cada pareja en una malla.
+      var lights = function (y0, y1, xFace, m) {
+        var rs = [[-hw + 0.12, -hw + 0.55], [hw - 0.55, hw - 0.12]].map(function (z) { return shape([[z[0], y0], [z[1], y0], [z[1], y1], [z[0], y1]]); });
+        var geo = new THREE.ExtrudeGeometry(rs, { depth: 0.06, bevelEnabled: false });
+        geo.rotateY(xFace > 0 ? -Math.PI / 2 : Math.PI / 2);
+        geo.translate(xFace, 0, 0);
+        g.add(new THREE.Mesh(geo, m));
+      };
+      lights(0.7, 0.82, 2.27, head);
+      lights(0.78, 0.9, -2.27, tail);
+      g.position.set(d.x + d.w / 2 - 50, 0.32, d.y + d.h / 2 - 30);
+      g.rotation.y = d.front === 'up' ? Math.PI / 2 : -Math.PI / 2; // morro (+x del coche) hacia y + h del plano
+      g.scale.set(U, U * CAR_VS, U);
+      // Sombra suave: textura con el color del aparcamiento y, en medio, una mancha más oscura difuminada.
+      var cv = document.createElement('canvas');
+      cv.width = 32; cv.height = 64;
+      var cx2 = cv.getContext('2d');
+      cx2.fillStyle = '#' + C.paving.toString(16).padStart(6, '0');
+      cx2.fillRect(0, 0, 32, 64);
+      cx2.filter = 'blur(4px)';
+      cx2.fillStyle = '#a49c8c';
+      cx2.fillRect(7, 8, 18, 48);
+      var sm = new THREE.MeshLambertMaterial({ map: new THREE.CanvasTexture(cv), transparent: true, opacity: 1 });
+      f.mats.push(sm);
+      var sg = new THREE.PlaneGeometry(d.w * 1.28, d.h * 1.1);
+      sg.rotateX(-Math.PI / 2);
+      var sh = new THREE.Mesh(sg, sm);
+      sh.position.set(d.x + d.w / 2 - 50, 0.34, d.y + d.h / 2 - 30);
+      f.group.add(sh, g);
+    }
+
+    // Huecos en el suelo de una planta: las escaleras que bajan (al sótano).
+    function holesOf(fx) { return (fx || []).filter(function (x) { return x.kind === 'stairs' && x.down; }); }
+    // Rectángulo r (x, y, w, h del plano) menos los huecos: trozos que no se solapan.
+    function minus(r, hs) {
+      var out = [{ x: r.x, y: r.y, w: r.w, h: r.h }];
+      hs.forEach(function (hl) {
+        out = out.reduce(function (acc, q) {
+          var x0 = Math.max(q.x, hl.x), x1 = Math.min(q.x + q.w, hl.x + hl.w), y0 = Math.max(q.y, hl.y), y1 = Math.min(q.y + q.h, hl.y + hl.h);
+          if (x1 <= x0 || y1 <= y0) { acc.push(q); return acc; }
+          [{ x: q.x, y: q.y, w: x0 - q.x, h: q.h }, { x: x1, y: q.y, w: q.x + q.w - x1, h: q.h },
+            { x: x0, y: q.y, w: x1 - x0, h: y0 - q.y }, { x: x0, y: y1, w: x1 - x0, h: q.y + q.h - y1 }]
+            .forEach(function (p) { if (p.w > 0.01 && p.h > 0.01) acc.push(p); });
+          return acc;
+        }, []);
+      });
+      return out;
     }
 
     function floorTone(def) {
@@ -271,7 +377,10 @@
           fr.concat(fx).forEach(function (r) { x0 = Math.min(x0, r.x); x1 = Math.max(x1, r.x + r.w); z0 = Math.min(z0, r.y); z1 = Math.max(z1, r.y + r.h); });
           var pm = mat(C.plate);
           f.mats.push(pm);
-          g.add(box(x1 - x0 + 3, PLATE, z1 - z0 + 3, pm, (x0 + x1) / 2 - 50, -PLATE / 2, (z0 + z1) / 2 - 30));
+          // Con el hueco de la escalera que baja (si la hay).
+          minus({ x: x0 - 1.5, y: z0 - 1.5, w: x1 - x0 + 3, h: z1 - z0 + 3 }, holesOf(fx)).forEach(function (q) {
+            g.add(box(q.w, PLATE, q.h, pm, q.x + q.w / 2 - 50, -PLATE / 2, q.y + q.h / 2 - 30));
+          });
         }
         fr.forEach(function (r) {
           var cx = r.x + r.w / 2 - 50, cz = r.y + r.h / 2 - 30;
