@@ -107,38 +107,65 @@
   function fixturesOn() { return !!state && !Plano.hasOldRooms(state); }
   function fixturesOf(fid) { return fixturesOn() ? FIXTURES.filter(function (f) { return f.floorId === fid; }) : []; }
 
-  function applyOfficialPlan() {
+  // «Almacén (Planta baja)»: adonde van las cosas cuya habitación desaparece.
+  function almacenText(a) { var f = floorById(a.floorId); return a.name + (f ? ' (' + f.name + ')' : ''); }
+  function toAlmacenText(n, a) {
+    return (n === 1 ? '1 cosa se ha movido' : n + ' cosas se han movido') + ' a ' + almacenText(a) + '.';
+  }
+
+  function applyOfficialPlan(already) {
     var res = Plano.upgrade(state);
     state = res.state;
     ui.roomId = null; ui.focusRoomId = null;
     if (!floorById(ui.floorId)) ui.floorId = null;
     persist();
     render();
-    toast('Plano actualizado con el croquis oficial. ' + (res.unplaced
-      ? (res.unplaced === 1 ? '1 cosa no tiene' : res.unplaced + ' cosas no tienen') + ' sitio en el plano nuevo: ' +
-        (res.unplaced === 1 ? 'está' : 'están') + ' en Exterior y anexos › Sin ubicar.'
+    var n = res.stored + (already || 0), a = Plano.almacen(state);
+    toast('Plano actualizado con el croquis oficial. ' + (n && a
+      ? toAlmacenText(n, a) + ' Su habitación ya no existe en el plano nuevo.'
       : 'Todas las cosas siguen en su habitación.'), 8000);
   }
 
   // Al cargar: el plano antiguo sin tocar se actualiza solo; uno editado a mano no se toca.
+  // Los datos de versiones anteriores con la habitación de migración pasan antes sus cosas al Almacén.
   function checkPlan() {
     if (!state) return;
+    var lost = Plano.dropLost(state), n = lost.moved;
+    var changed = JSON.stringify(lost.state) !== JSON.stringify(state);
+    state = lost.state;
     var st = Plano.status(state);
-    if (st === 'legacy') applyOfficialPlan();
-    else if (st === 'custom' && Plano.hasLegacyRooms(state)) {
+    if (st === 'legacy') { applyOfficialPlan(n); return; }
+    if (changed) {
+      persist();
+      render();
+      var a = Plano.almacen(state);
+      if (n && a) toast(toAlmacenText(n, a), 8000);
+    }
+    if (st === 'custom' && Plano.hasLegacyRooms(state)) {
       toast('Hay un plano nuevo, el del croquis oficial. Para usarlo: «Editar plano» → «Usar el plano oficial».', 8000);
     }
   }
 
   function askOfficialPlan() {
     if (!confirm('Se cambia el plano por el del croquis oficial. Cada cosa pasa a su habitación nueva; las de habitaciones ' +
-      'que ya no existen van a «Sin ubicar» (Exterior y anexos). No se borra ninguna cosa. ¿Continuar?')) return;
+      'que ya no existen van al Almacén (Planta baja). No se borra ninguna cosa. ¿Continuar?')) return;
     applyOfficialPlan();
   }
 
-  function drawn(r) { return r.id !== Plano.UNPLACED_ID; }
-
   function countText(n) { return n === 1 ? '1 cosa' : n + ' cosas'; }
+
+  // Cosas de habitaciones que se borran: al Almacén, apuntando de dónde venían.
+  function moveToAlmacen(roomIds, a) {
+    var n = 0;
+    state.items.forEach(function (it) {
+      if (roomIds.indexOf(it.roomId) === -1) return;
+      var r = roomById(it.roomId), was = r ? 'Antes en «' + r.name + '».' : '';
+      if (was && String(it.notes || '').indexOf(was) === -1) it.notes = it.notes ? was + ' ' + it.notes : was;
+      it.roomId = a.id;
+      n++;
+    });
+    return n;
+  }
 
   // ---------- Búsqueda ----------
   function search(q) {
@@ -246,8 +273,7 @@
     });
 
     var onTopLabels = []; // nombres de las habitaciones bajo una escalera: se pintan encima de los peldaños
-    // «Sin ubicar» no es un sitio de la casa: no se dibuja (se abre desde la lista de la derecha).
-    roomsOf(ui.floorId).filter(drawn).forEach(function (r) {
+    roomsOf(ui.floorId).forEach(function (r) {
       var n = itemsIn(r.id).length;
       var cls = 'room' + (r.guess ? ' guess' : '') + (r.id === ui.roomId ? ' sel' : '') + (hl[r.id] ? ' hl' : '');
       var g = sv('g', { class: cls, 'data-room': r.id, tabindex: '0', role: 'button', 'aria-label': r.name + ', ' + countText(n) });
@@ -415,7 +441,7 @@
     var focus = ui.all3d ? null : (ui.focusRoomId || (results && results[0] && results[0].room.id) || ui.roomId);
     v3.sync({
       floors: floorsSorted().map(function (f) { var p = floorPlace(f); return { id: f.id, name: f.name, level: p.level, outdoor: p.outdoor }; }),
-      rooms: state.rooms.filter(drawn), fixtures: fixturesOn() ? FIXTURES : [], counts: counts, mode: ui.all3d ? 'all' : 'floor', floorId: ui.floorId,
+      rooms: state.rooms, fixtures: fixturesOn() ? FIXTURES : [], counts: counts, mode: ui.all3d ? 'all' : 'floor', floorId: ui.floorId,
       selRoomId: ui.roomId, hlRoomIds: hl, focusRoomId: focus
     });
     var f = floorById(ui.floorId);
@@ -518,15 +544,6 @@
         ulf.append(li);
       });
       p.append(ulf);
-      var lost = roomById(Plano.UNPLACED_ID), nLost = lost ? itemsIn(lost.id).length : 0;
-      if (nLost) {
-        var li = el('li', { class: 'roomrow', tabindex: '0', 'data-roomrow': lost.id }, [
-          el('span', { class: 'name', text: '📦 ' + lost.name }), el('span', { class: 'n', text: countText(nLost) })
-        ]);
-        li.addEventListener('click', function () { selectRoom(lost.id); });
-        li.addEventListener('keydown', function (e) { if (e.key === 'Enter') selectRoom(lost.id); });
-        p.append(el('p', { class: 'muted', text: 'Cosas que se quedaron sin habitación al cambiar al plano oficial. Ábrelas y elige su sitio.' }), el('ul', { class: 'list' }, [li]));
-      }
       return;
     }
 
@@ -982,13 +999,16 @@
     $('#roomDelete').addEventListener('click', function () {
       var r = roomById(editingRoomId);
       if (!r) return;
-      var n = itemsIn(r.id).length;
-      if (n) { toast('«' + r.name + '» tiene ' + countText(n) + '. Muévelas o bórralas antes.'); return; }
-      if (!confirm('¿Eliminar la habitación «' + r.name + '»?')) return;
+      var n = itemsIn(r.id).length, a = Plano.almacen(state);
+      // Sus cosas van al Almacén; sin Almacén (o si es el propio Almacén) no se puede borrar con cosas.
+      if (n && (!a || a.id === r.id)) { toast('«' + r.name + '» tiene ' + countText(n) + '. Muévelas o bórralas antes.'); return; }
+      if (!confirm('¿Eliminar la habitación «' + r.name + '»?' + (n ? ' Sus ' + countText(n) + ' pasan a ' + almacenText(a) + '.' : ''))) return;
+      var moved = n ? moveToAlmacen([r.id], a) : 0;
       state.rooms = state.rooms.filter(function (x) { return x.id !== r.id; });
       persist();
       $('#roomDlg').close('cancel');
       render();
+      if (moved) toast(toAlmacenText(moved, a), 6000);
     });
 
     // Planta
@@ -1025,15 +1045,17 @@
     $('#floorDelete').addEventListener('click', function () {
       var f = floorById(editingFloorId);
       if (!f) return;
-      var n = itemsOnFloor(f.id).length;
-      if (n) { toast('«' + f.name + '» tiene ' + countText(n) + '. Muévelas o bórralas antes.'); return; }
-      if (!confirm('¿Eliminar la planta «' + f.name + '» y sus habitaciones?')) return;
+      var n = itemsOnFloor(f.id).length, a = Plano.almacen(state);
+      if (n && (!a || a.floorId === f.id)) { toast('«' + f.name + '» tiene ' + countText(n) + '. Muévelas o bórralas antes.'); return; }
+      if (!confirm('¿Eliminar la planta «' + f.name + '» y sus habitaciones?' + (n ? ' Sus ' + countText(n) + ' pasan a ' + almacenText(a) + '.' : ''))) return;
+      var moved = n ? moveToAlmacen(roomsOf(f.id).map(function (r) { return r.id; }), a) : 0;
       state.rooms = state.rooms.filter(function (r) { return r.floorId !== f.id; });
       state.floors = state.floors.filter(function (x) { return x.id !== f.id; });
       ui.floorId = null; ui.roomId = null;
       persist();
       $('#floorDlg').close('cancel');
       render();
+      if (moved) toast(toAlmacenText(moved, a), 6000);
     });
 
     // Datos

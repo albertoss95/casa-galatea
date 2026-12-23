@@ -3,9 +3,13 @@
  * window.InvPlano (necesita window.InvSeed):
  *   status(state)  → 'official' (ya es el plano oficial), 'legacy' (el plano antiguo sin tocar)
  *                    o 'custom' (alguien lo ha editado a mano).
- *   upgrade(state) → { state, unplaced, moved }: plantas y habitaciones del croquis; cada cosa va
- *                    a su habitación nueva (MAP) y las de habitaciones que ya no existen, a
- *                    «Sin ubicar» (Exterior y anexos). No toca el estado recibido.
+ *   upgrade(state) → { state, stored, moved }: plantas y habitaciones del croquis; cada cosa va
+ *                    a su habitación nueva (MAP) y las de habitaciones que ya no existen, al
+ *                    Almacén de la planta baja (stored = cuántas). Si el plano nuevo no tuviera
+ *                    Almacén, esas cosas se quedan en su habitación de antes. No toca el estado recibido.
+ *   almacen(state) → la habitación «Almacén» del plano (o null): adonde van las cosas que se quedan sin sitio.
+ *   dropLost(state) → { state, moved }: migración de los datos guardados con la habitación «sin-ubicar»
+ *                    de versiones anteriores: sus cosas pasan al Almacén y la habitación desaparece.
  *   hasLegacyRooms(state) → quedan habitaciones del plano antiguo que el croquis ya no tiene.
  *   legacy()       → el plano antiguo (para las pruebas).
  *   previous()     → el plano oficial anterior (commit 0a2e009: almacén fuera, distribuidor, sótano
@@ -20,12 +24,9 @@
   'use strict';
 
   var Seed = window.InvSeed;
-  var UNPLACED_ID = 'sin-ubicar';
-  // «Sin ubicar» no es un sitio de la casa: no se dibuja ni en el plano ni en la 3D (se abre desde la
-  // lista). Hasta a3bbd02 se dibujaba aquí, pegado al estudio y al aparcamiento. Su recuadro se guarda
-  // igual (las habitaciones lo necesitan).
-  var UNPLACED = { id: UNPLACED_ID, floorId: 'ext', name: 'Sin ubicar', x: 90, y: 48, w: 10, h: 12, guess: true };
-  var OLD_UNPLACED = '6,44,36,12'; // sitio de «Sin ubicar» hasta 0a2e009 (encima de la casa en el dibujo nuevo)
+  var ALMACEN_ID = 'pb-almacen';
+  // Solo migración: la habitación «Sin ubicar» que dejaban las versiones hasta 90a0cfe. Ya no existe.
+  var LOST_ID = 'sin-ubicar';
 
   // El plano antiguo tal cual lo sembraba la app (las versiones más viejas no tenían level/outdoor).
   var LEGACY_FLOORS = [
@@ -105,7 +106,7 @@
     ['sot-sotano', 'sot', 'Sótano', 21, 0, 30, 47]
   ].map(function (a) { return { id: a[0], floorId: a[1], name: a[2], x: a[3], y: a[4], w: a[5], h: a[6], guess: false }; });
 
-  // Habitación antigua → habitación del croquis. Las que no están aquí ni en el croquis → «Sin ubicar».
+  // Habitación antigua → habitación del croquis. Las que no están aquí ni en el croquis → el Almacén.
   var MAP = {
     'pb-salon': 'pb-salon', 'pb-cocina': 'pb-cocina', 'pb-aseo': 'pb-aseo', 'pb-recibidor': 'pb-salon',
     // Los dormitorios 2 y 3 son ya uno solo, el Dormitorio 2.
@@ -114,10 +115,10 @@
     'bc-estancia': 'bc-estancia', 'bc-escalera': 'bc-estancia', 'bc-vestidor': 'bc-vestidor',
     // El almacén de fuera pasa al de la planta baja; el distribuidor ya no es una habitación.
     'ext-almacen': 'pb-almacen', 'sot-sotano': 'sot-sotano',
-    'p1-pasillo': UNPLACED_ID, 'p1-escalera': UNPLACED_ID, 'p1-armarios': UNPLACED_ID,
-    'pb-porche': UNPLACED_ID, 'p1-terraza-a': UNPLACED_ID, 'p1-terraza-b': UNPLACED_ID,
-    'ext-terraza': UNPLACED_ID, 'ext-jardin': UNPLACED_ID, 'ext-piscina': UNPLACED_ID,
-    'ext-deportivo': UNPLACED_ID, 'ext-aparcamiento': UNPLACED_ID
+    'p1-pasillo': ALMACEN_ID, 'p1-escalera': ALMACEN_ID, 'p1-armarios': ALMACEN_ID,
+    'pb-porche': ALMACEN_ID, 'p1-terraza-a': ALMACEN_ID, 'p1-terraza-b': ALMACEN_ID,
+    'ext-terraza': ALMACEN_ID, 'ext-jardin': ALMACEN_ID, 'ext-piscina': ALMACEN_ID,
+    'ext-deportivo': ALMACEN_ID, 'ext-aparcamiento': ALMACEN_ID
   };
 
   function copy(v) { return JSON.parse(JSON.stringify(v)); }
@@ -142,7 +143,7 @@
   }
 
   function status(state) {
-    var rooms = (state.rooms || []).filter(function (r) { return r.id !== UNPLACED_ID; });
+    var rooms = (state.rooms || []).filter(function (r) { return r.id !== LOST_ID; });
     var floors = state.floors || [];
     var official = Seed.floors();
     if (sameFloors(floors, official) && sameRooms(rooms, Seed.rooms())) return 'official';
@@ -151,7 +152,7 @@
     var lf = LEGACY_FLOORS.filter(function (f) { return !(noSot && f.id === 'sot'); });
     var lr = LEGACY_ROOMS.filter(function (r) { return !(noSot && r.id === 'sot-sotano'); });
     if (rooms.length === (state.rooms || []).length && sameFloors(floors, lf) && sameRooms(rooms, lr)) return 'legacy';
-    // Plano oficial anterior sin tocar (puede traer ya «Sin ubicar» de la primera actualización).
+    // Plano oficial anterior sin tocar (puede traer aún la habitación LOST_ID de la primera actualización).
     if (sameFloors(floors, PREV_FLOORS) && sameRooms(rooms, PREV_ROOMS)) return 'legacy';
     // Plano de a3bbd02 sin tocar (dormitorios 2 y 3 separados).
     if (sameFloors(floors, official) && sameRooms(rooms, MERGE_ROOMS)) return 'legacy';
@@ -178,35 +179,57 @@
     var ids = rooms.map(function (r) { return r.id; });
     var names = {};
     rooms.forEach(function (r) { names[r.id] = r.name; });
-    var unplaced = 0, moved = 0;
+    var hasAlmacen = ids.indexOf(ALMACEN_ID) !== -1;
+    var stored = 0, moved = 0, kept = {};
     next.items.forEach(function (it) {
       var from = it.roomId, to;
-      if (from === UNPLACED_ID) to = UNPLACED_ID;
-      else if (ids.indexOf(from) !== -1 && !(from in MAP)) to = from;
-      else to = MAP[from] || UNPLACED_ID;
+      if (ids.indexOf(from) !== -1 && !(from in MAP)) to = from;
+      else to = MAP[from] && ids.indexOf(MAP[from]) !== -1 ? MAP[from] : ALMACEN_ID;
       if (to === from) return;
+      // Sin Almacén en el plano nuevo: se queda en su habitación de antes (que se conserva) hasta que se resuelva.
+      if (to === ALMACEN_ID && !hasAlmacen) { if (oldRooms[from]) kept[from] = true; return; }
       var old = oldRooms[from];
       // Se apunta de dónde venía cuando cambia de habitación (no si solo cambia el nombre).
-      if (old && old.name && old.name !== names[to]) {
+      if (old && old.name && from !== LOST_ID && old.name !== names[to]) {
         var was = 'Antes en «' + old.name + '».';
         if (String(it.notes || '').indexOf(was) === -1) it.notes = it.notes ? was + ' ' + it.notes : was;
       }
       it.roomId = to;
-      if (to === UNPLACED_ID) unplaced++; else moved++;
+      // Lo del almacén de fuera ya estaba en un almacén: cuenta como un cambio de habitación normal.
+      if (to === ALMACEN_ID && from !== 'ext-almacen') stored++; else moved++;
     });
-    var keepUnplaced = next.items.some(function (it) { return it.roomId === UNPLACED_ID; });
-    if (keepUnplaced) {
-      var old = oldRooms[UNPLACED_ID], u = copy(UNPLACED);
-      if (old && old.floorId === 'ext') {
-        u = roomOf(old);
-        // En su sitio de antes taparía la casa en el dibujo del exterior: va al nuevo.
-        if ([+old.x, +old.y, +old.w, +old.h].join() === OLD_UNPLACED) { u.x = UNPLACED.x; u.y = UNPLACED.y; u.w = UNPLACED.w; u.h = UNPLACED.h; }
-      }
-      rooms.push(u);
-    }
+    Object.keys(kept).forEach(function (id) { rooms.push(roomOf(oldRooms[id])); });
     next.floors = Seed.floors();
     next.rooms = rooms;
-    return { state: next, unplaced: unplaced, moved: moved };
+    return { state: next, stored: stored, moved: moved };
+  }
+
+  function plain(s) { return String(s || '').normalize('NFD').replace(/[\u0300-\u036f]/g, '').toLowerCase().trim(); }
+
+  // El Almacén del plano: el de la planta baja o, en un plano editado, una habitación que se llame así.
+  function almacen(state) {
+    var rooms = state.rooms || [];
+    return rooms.find(function (r) { return r.id === ALMACEN_ID; }) ||
+      rooms.find(function (r) { return r.id !== LOST_ID && plain(r.name) === 'almacen'; }) || null;
+  }
+
+  // Migración de datos guardados por versiones anteriores: la habitación LOST_ID desaparece y sus cosas
+  // pasan al Almacén. Sin Almacén se crea el del croquis (si está su planta); si tampoco, esa habitación
+  // pasa a llamarse Almacén. No toca el estado recibido.
+  function dropLost(state) {
+    var next = copy(state);
+    var lost = (next.rooms || []).find(function (r) { return r.id === LOST_ID; });
+    if (!lost) return { state: next, moved: 0 };
+    var dest = almacen(next);
+    if (!dest) {
+      var seedA = Seed.rooms().find(function (r) { return r.id === ALMACEN_ID; });
+      if (seedA && next.floors.some(function (f) { return f.id === seedA.floorId; })) { dest = seedA; next.rooms.push(seedA); }
+      else { lost.name = 'Almacén'; return { state: next, moved: 0 }; }
+    }
+    var moved = 0;
+    next.items.forEach(function (it) { if (it.roomId === LOST_ID) { it.roomId = dest.id; moved++; } });
+    next.rooms = next.rooms.filter(function (r) { return r.id !== LOST_ID; });
+    return { state: next, moved: moved };
   }
 
   function roomOf(r) { return { id: r.id, floorId: r.floorId, name: r.name, x: r.x, y: r.y, w: r.w, h: r.h, guess: !!r.guess }; }
@@ -226,6 +249,6 @@
   window.InvPlano = {
     status: status, upgrade: upgrade, hasLegacyRooms: hasLegacyRooms, hasOldRooms: hasOldRooms, legacy: legacy, previous: previous,
     beforeMerge: beforeMerge,
-    MAP: copy(MAP), UNPLACED_ID: UNPLACED_ID
+    almacen: almacen, dropLost: dropLost, MAP: copy(MAP), ALMACEN_ID: ALMACEN_ID
   };
 })();
