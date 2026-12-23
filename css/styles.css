@@ -115,10 +115,10 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
 .fixture.well rect { fill: rgba(255, 255, 255, .45); stroke: #7d8780; stroke-dasharray: 1 .7; }
 .fixture.well text { font-size: 1.4px; fill: #5d6b64; dominant-baseline: middle; }
 .fixture.car rect, .fixture.car path { stroke: none; }
-.fixture.car .wheel { fill: #2b2f33; }
-.fixture.car .body { fill: #34476b; stroke: #22304b; stroke-width: .3; }
-.fixture.car .roof { fill: #2c3d5d; }
-.fixture.car .glass { fill: #1f2a36; }
+.fixture.car .wheel { fill: #1e2124; }
+.fixture.car .body { fill: #474c52; stroke: #2e3236; stroke-width: .25; }
+.fixture.car .roof { fill: #3d4247; }
+.fixture.car .glass { fill: #1c2026; }
 .fixture.car .head { fill: #fff6d6; }
 .fixture.car .tail { fill: #d23a32; }
 .fixture.car text.tag { font-size: 1.6px; font-style: normal; font-weight: 600; fill: #e8edf4; dominant-baseline: middle; }
@@ -128,6 +128,10 @@ button[aria-pressed="true"] { background: var(--accent-soft); border-color: var(
 .fixture.door line.gap { stroke: var(--card); stroke-width: 1; }
 .fixture.door line.leaf { stroke: #4f5a54; stroke-width: .4; }
 .fixture.door path.swing { fill: none; stroke: #7d8780; stroke-width: .22; stroke-dasharray: .6 .5; }
+/* Puertas entre habitaciones: el hueco del color del suelo; las aproximadas (no salen en el croquis), más claras. */
+.fixture.door.inner line.gap { stroke: var(--room); stroke-width: .8; }
+.fixture.door.guess line.leaf, .fixture.door.guess path.swing { opacity: .45; }
+.fixture.door.guess path.swing { stroke-dasharray: .3 .6; }
 .label3d.deco { background: rgba(255, 255, 255, .7); font-style: italic; color: var(--muted); box-shadow: none; }
 .room { cursor: pointer; outline: none; }
 .room rect.box { fill: var(--room); stroke: #8c958f; stroke-width: .35; transition: fill .15s; }

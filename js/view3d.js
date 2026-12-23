@@ -20,11 +20,12 @@
   var C = {
     bg: 0xefeae0, plate: 0xb9ad97, slab: 0xf3e9d6, wall: 0xc9b99b, wallGuess: 0xd6c9b0, edge: 0x5f6a64,
     sel: 0xcfe6dc, selWall: 0x2f6f5e, hl: 0xf5b45c, hlWall: 0xe08a1e,
-    water: 0x8fc6db, grass: 0xbcd59b, paving: 0xe3d9c5, stairs: 0xa8987a, carPaint: 0x2a3d63
+    water: 0x8fc6db, grass: 0xbcd59b, paving: 0xe3d9c5, stairs: 0xa8987a, carPaint: 0x3b3f44
   };
-  // El coche va a escala en planta; en altura, a la mitad de su alto real a escala. Las paredes están
-  // mucho más aplastadas (3,2 unidades para unos 2,6 m), pero con esa proporción no se reconocería.
-  var CAR_VS = 0.5;
+  // Escala vertical de la 3D: una pared (WALL) es una planta de STOREY_M metros. El coche va a escala en
+  // planta (InvSeed.SCALE unidades por metro) y en altura con esta misma escala que las paredes.
+  var UNITS_PER_M_UP = WALL / window.InvSeed.STOREY_M;
+  var carGroup = null;
 
   function webglOk() {
     try {
@@ -91,7 +92,7 @@
       });
       world.clear();
       labels.replaceChildren();
-      floors = {}; rooms = {}; floorLabels = {}; pickables = []; decos = []; fixtureCount = 0; stairsInfo = [];
+      floors = {}; rooms = {}; floorLabels = {}; pickables = []; decos = []; fixtureCount = 0; stairsInfo = []; carGroup = null;
     }
 
     // Escalera: peldaños a lo largo del lado largo, hasta algo más alto que las paredes.
@@ -158,16 +159,25 @@
         return;
       }
       if (d.kind === 'door') {
-        // Hoja abierta hacia dentro (bisagras arriba a la derecha) y el arco de su giro en el suelo.
-        var dm = mat(C.selWall), lm = new THREE.LineBasicMaterial({ color: C.edge, transparent: true, opacity: 1 });
+        // Hoja abierta hacia dentro y el arco de su giro en el suelo (misma geometría que el 2D: InvSeed.doorGeom).
+        // Las aproximadas (guess: no salen en el croquis): hoja más clara y arco discontinuo.
+        var dg = window.InvSeed.doorGeom(d), hp = dg.hinge, lp = dg.leaf, ep = dg.end, r = dg.r, dh = WALL * 0.85;
+        var dm = mat(d.guess ? C.wallGuess : C.selWall), lm = d.guess
+          ? new THREE.LineDashedMaterial({ color: C.edge, dashSize: 0.6, gapSize: 0.6, transparent: true, opacity: 1 })
+          : new THREE.LineBasicMaterial({ color: C.edge, transparent: true, opacity: 1 });
         f.mats.push(dm, lm);
-        // hinge 'bottom-right': bisagras abajo (y + h), el arco hacia arriba.
-        var bot = d.hinge === 'bottom-right', sg = bot ? -1 : 1;
-        var hx = d.x + d.w - 50, hz = (bot ? d.y + d.h : d.y) - 30, r = d.h, dh = WALL * 0.85;
-        g.add(box(r, dh, 0.25, dm, hx - r / 2, SLAB + dh / 2, hz + sg * 0.4));
+        // Unitarios: u de la bisagra a la punta de la hoja, v de la bisagra al otro extremo del hueco.
+        var ux = (lp[0] - hp[0]) / r, uz = (lp[1] - hp[1]) / r, vx = (ep[0] - hp[0]) / r, vz = (ep[1] - hp[1]) / r;
+        var hx = hp[0] - 50, hz = hp[1] - 30, along = ux !== 0;
+        g.add(box(along ? r : 0.25, dh, along ? 0.25 : r, dm, hx + ux * r / 2 + vx * 0.4, SLAB + dh / 2, hz + uz * r / 2 + vz * 0.4));
         var arc = [];
-        for (var a = 0; a <= 12; a++) { var t = Math.PI / 2 * a / 12; arc.push([hx - r * Math.cos(t), SLAB + 0.05, hz + sg * r * Math.sin(t)]); }
-        g.add(line(arc, lm));
+        for (var a = 0; a <= 12; a++) {
+          var t = Math.PI / 2 * a / 12, c = Math.cos(t), sn = Math.sin(t);
+          arc.push([hx + r * (ux * c + vx * sn), SLAB + 0.05, hz + r * (uz * c + vz * sn)]);
+        }
+        var al = line(arc, lm);
+        if (d.guess) al.computeLineDistances();
+        g.add(al);
         return;
       }
       if (d.kind === 'car') { addCar(f, d); return; }
@@ -207,48 +217,57 @@
       decos.push({ el: le, def: d, floorId: f.def.id });
     }
 
-    // El coche: maqueta low-poly hecha en metros (carrocería con capó y techo, cabina de cristales
-    // oscuros, 4 ruedas, faros y pilotos rojos), a la escala del plano (d.h = su largo de 4,5 m) y
-    // aplastada en altura (CAR_VS), como las paredes de la 3D. Debajo, una sombra suave pintada en una
-    // losa opaca del color del aparcamiento. 9 mallas; no se puede tocar (no va en pickables).
+    // El coche: maqueta sencilla, como de juguete, hecha en metros: una carrocería redondeada con el capó un
+    // poco inclinado, una cabina más baja con cristales oscuros, 4 ruedas pequeñas algo metidas y faros y
+    // pilotos diminutos. En planta, a la escala del plano (d.w x d.h); en altura (d.height m), con la misma
+    // escala que las paredes. Debajo, una sombra suave en una losa del color del aparcamiento. No se puede
+    // tocar (no va en pickables).
     function addCar(f, d) {
-      var g = new THREE.Group(), U = d.h / 4.5, Wm = d.w / U, hw = Wm / 2;
-      var paint = new THREE.MeshPhongMaterial({ color: C.carPaint, specular: 0x8fa3c0, shininess: 70, transparent: true, opacity: 1 });
-      var glass = new THREE.MeshPhongMaterial({ color: 0x18202b, specular: 0x9aaabb, shininess: 90, transparent: true, opacity: 1 });
+      var L = d.h / window.InvSeed.SCALE, Wm = d.w / window.InvSeed.SCALE, H = d.height || 1.6, hw = Wm / 2, hl = L / 2;
+      var g = new THREE.Group(), U = window.InvSeed.SCALE;
+      var paint = new THREE.MeshPhongMaterial({ color: C.carPaint, specular: 0x6a7078, shininess: 40, transparent: true, opacity: 1 });
+      var glass = new THREE.MeshPhongMaterial({ color: 0x15191e, specular: 0x8a96a3, shininess: 80, transparent: true, opacity: 1 });
       var tyre = mat(0x23262b);
       var head = new THREE.MeshBasicMaterial({ color: 0xfff3cc, transparent: true, opacity: 1 });
       var tail = new THREE.MeshBasicMaterial({ color: 0xd42f28, transparent: true, opacity: 1 });
       f.mats.push(paint, glass, tyre, head, tail);
       var shape = function (pts) { return new THREE.Shape(pts.map(function (p) { return new THREE.Vector2(p[0], p[1]); })); };
-      var prism = function (shapes, depth, m) {
-        var geo = new THREE.ExtrudeGeometry(shapes, { depth: depth, bevelEnabled: false });
-        geo.translate(0, 0, -depth / 2);
+      // Perfil de lado redondeado (bisel), de ancho total Wm: x del maletero (-hl) al morro (+hl), y = altura en m.
+      var B = 0.06;
+      var prism = function (pts, width, m) {
+        var geo = new THREE.ExtrudeGeometry(shape(pts), { depth: width - 2 * B, bevelEnabled: true, bevelThickness: B,
+          bevelSize: B, bevelSegments: 2, curveSegments: 4 });
+        geo.translate(0, 0, -(width - 2 * B) / 2);
         return new THREE.Mesh(geo, m);
       };
-      // Perfil de lado: x del maletero (-2,25) al morro (2,25), y = altura en m. Carrocería y techo en una malla.
-      g.add(prism([shape([[-2.25, 0.3], [2.25, 0.3], [2.25, 0.72], [2.12, 0.9], [1.15, 1.02], [-2.2, 1.05], [-2.25, 0.92]]),
-        shape([[0.36, 1.47], [0.22, 1.6], [-1.7, 1.6], [-1.82, 1.47]])], Wm, paint));
-      g.add(prism(shape([[1.18, 1.0], [0.3, 1.48], [-1.8, 1.48], [-2.16, 1.03]]), Wm - 0.16, glass));
-      var wg = new THREE.CylinderGeometry(0.36, 0.36, 0.26, 14);
+      var bt = 0.22 + B, by = 0.92 - B, nose = hl - B, tailX = -hl + B, roof = H - B;
+      // Carrocería: un bloque con el capó algo inclinado hacia el morro.
+      g.add(prism([[tailX, bt], [nose, bt], [nose, 0.72], [hl - 1.15, by], [tailX, by]], Wm, paint));
+      // Cabina más baja y estrecha, de cristales oscuros, con el techo del color de la carrocería.
+      g.add(prism([[hl - 1.3, 0.9], [hl - 1.95, H - 0.16], [-hl + 0.55, H - 0.16], [-hl + 0.3, 0.9]], Wm - 0.24, glass));
+      g.add(prism([[hl - 1.9, H - 0.18], [hl - 1.98, roof], [-hl + 0.62, roof], [-hl + 0.55, H - 0.18]], Wm - 0.3, paint));
+      // 4 ruedas pequeñas, algo metidas bajo la carrocería.
+      var wr = 0.3, wg = new THREE.CylinderGeometry(wr, wr, 0.22, 12);
       wg.rotateX(Math.PI / 2);
-      [[1.38, 1], [1.38, -1], [-1.3, 1], [-1.3, -1]].forEach(function (w) {
+      [[hl - 0.9, 1], [hl - 0.9, -1], [-hl + 0.85, 1], [-hl + 0.85, -1]].forEach(function (w) {
         var wm = new THREE.Mesh(wg, tyre);
-        wm.position.set(w[0], 0.36, w[1] * (hw - 0.12));
+        wm.position.set(w[0], wr, w[1] * (hw - 0.16));
         g.add(wm);
       });
-      // Faros y pilotos: dos rectángulos en la cara de delante / de detrás, cada pareja en una malla.
+      // Faros y pilotos: dos rectángulos pequeños en la cara de delante / de detrás, cada pareja en una malla.
       var lights = function (y0, y1, xFace, m) {
-        var rs = [[-hw + 0.12, -hw + 0.55], [hw - 0.55, hw - 0.12]].map(function (z) { return shape([[z[0], y0], [z[1], y0], [z[1], y1], [z[0], y1]]); });
-        var geo = new THREE.ExtrudeGeometry(rs, { depth: 0.06, bevelEnabled: false });
+        var rs = [[-hw + 0.15, -hw + 0.45], [hw - 0.45, hw - 0.15]].map(function (z) { return shape([[z[0], y0], [z[1], y0], [z[1], y1], [z[0], y1]]); });
+        var geo = new THREE.ExtrudeGeometry(rs, { depth: 0.03, bevelEnabled: false });
         geo.rotateY(xFace > 0 ? -Math.PI / 2 : Math.PI / 2);
         geo.translate(xFace, 0, 0);
         g.add(new THREE.Mesh(geo, m));
       };
-      lights(0.7, 0.82, 2.27, head);
-      lights(0.78, 0.9, -2.27, tail);
+      lights(0.62, 0.7, hl + 0.02, head);
+      lights(0.72, 0.8, -hl - 0.02, tail);
       g.position.set(d.x + d.w / 2 - 50, 0.32, d.y + d.h / 2 - 30);
       g.rotation.y = d.front === 'up' ? Math.PI / 2 : -Math.PI / 2; // morro (+x del coche) hacia y + h del plano
-      g.scale.set(U, U * CAR_VS, U);
+      g.scale.set(U, UNITS_PER_M_UP, U);
+      carGroup = g;
       // Sombra suave: textura con el color del aparcamiento y, en medio, una mancha más oscura difuminada.
       var cv = document.createElement('canvas');
       cv.width = 32; cv.height = 64;
@@ -370,7 +389,7 @@
           targetOpacity: 1, mats: [], fixtures: fx.filter(function (x) { return !x.only2d; }) };
         // Pasos sin pared: el paso abierto (cocina-salón) y el hueco de cada puerta.
         var opens = fx.filter(function (x) { return x.kind === 'open'; }).concat(fx.filter(function (x) { return x.kind === 'door' && !x.only2d; })
-          .map(function (x) { return { x: x.x + x.w, y: x.y, w: 0, h: x.h }; }));
+          .map(function (x) { return window.InvSeed.doorGeom(x).gap; }));
         floors[fd.id] = f;
         if (fr.length && !fd.outdoor) {
           var x0 = Infinity, x1 = -Infinity, z0 = Infinity, z1 = -Infinity;
@@ -707,6 +726,13 @@
       if (on) { lastSize = ''; invalidate(); }
     }
 
+    function carSize() {
+      if (!carGroup) return null;
+      carGroup.updateMatrixWorld(true);
+      var s = new THREE.Box3().setFromObject(carGroup).getSize(new THREE.Vector3()), U = window.InvSeed.SCALE;
+      var r = function (v) { return Math.round(v * 100) / 100; };
+      return { long: r(Math.max(s.x, s.z) / U), wide: r(Math.min(s.x, s.z) / U), high: r(s.y / UNITS_PER_M_UP) };
+    }
     // Para las pruebas automáticas.
     var debug = {
       idle: function () {
@@ -729,8 +755,20 @@
           stairs: stairsInfo.slice(),
           // Píxeles que se ha movido en vertical la etiqueta de cada habitación visible (0 = en su planta).
           labelDrift: Object.keys(rooms).filter(function (id) { return !rooms[id].labelEl.hidden; }).reduce(function (o, id) { o[id] = rooms[id].drift || 0; return o; }, {}),
-          decoLabels: decos.filter(function (o) { return !o.el.hidden; }).map(function (o) { return o.def.name; })
+          decoLabels: decos.filter(function (o) { return !o.el.hidden; }).map(function (o) { return o.def.name; }),
+          // Medidas del coche en metros (largo y ancho con la escala del plano; alto con la de las paredes).
+          car: carSize()
         };
+      },
+      // Vista cercana del coche con la casa al lado (para la captura del aparcamiento).
+      carView: function () {
+        if (!carGroup) return;
+        fly = null;
+        var c = new THREE.Box3().setFromObject(carGroup).getCenter(new THREE.Vector3());
+        controls.target.set(c.x - 10, c.y, c.z - 4);
+        camera.position.set(c.x + 28, c.y + 30, c.z + 46);
+        controls.update();
+        invalidate();
       },
       // Vista cenital (desde arriba, con el norte del plano 2D arriba), para las capturas.
       topView: function () {

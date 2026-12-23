@@ -340,7 +340,7 @@
       m.append(g);
     });
     fx.filter(function (f) { return f.kind === 'door'; }).forEach(function (f) {
-      var g = sv('g', { class: 'fixture door', 'data-fixture': f.name, 'aria-hidden': 'true' });
+      var g = sv('g', { class: 'fixture door' + (f.interior ? ' inner' : '') + (f.guess ? ' guess' : ''), 'data-fixture': f.name, 'aria-hidden': 'true' });
       var d = doorGeom(f);
       g.append(sv('line', Object.assign({ class: 'gap' }, d.opening)), sv('line', Object.assign({ class: 'leaf' }, d.leaf)),
         sv('path', { class: 'swing', d: d.swing }));
@@ -403,15 +403,17 @@
       var p = [[f.x + in0, at(t0)], [f.x + W - in0, at(t0)], [f.x + W - in1, at(t1)], [f.x + in1, at(t1)]];
       return sv('path', { class: cls, d: 'M ' + p.map(function (q) { return q[0].toFixed(2) + ' ' + q[1].toFixed(2); }).join(' L ') + ' Z' });
     };
-    [L * 0.19, L * 0.78].forEach(function (a) {
-      g.append(rect('wheel', f.x - 0.5, 1.8, a - 2.8, a + 2.8, 0.5), rect('wheel', f.x + W - 1.3, 1.8, a - 2.8, a + 2.8, 0.5));
+    // Vista de arriba a escala (f.w x f.h): ruedas pequeñas que asoman un poco, la carrocería redondeada,
+    // la cabina más estrecha con su luna delantera y trasera, y faros y pilotos diminutos.
+    [L * 0.2, L * 0.81].forEach(function (a) {
+      g.append(rect('wheel', f.x - 0.25, 1.3, a - 2.4, a + 2.4, 0.4), rect('wheel', f.x + W - 1.05, 1.3, a - 2.4, a + 2.4, 0.4));
     });
-    g.append(rect('body', f.x, W, 0, L, 2.6),
-      trap('glass', L * 0.31, L * 0.42, 1.3, 2.1),
-      rect('roof', f.x + 2.1, W - 4.2, L * 0.42, L * 0.86, 1),
-      trap('glass', L * 0.86, L * 0.95, 2.1, 1.5),
-      rect('head', f.x + 1.1, 3, 0.25, 1.2, 0.5), rect('head', f.x + W - 4.1, 3, 0.25, 1.2, 0.5),
-      rect('tail', f.x + 1.1, 2.6, L - 1.1, L - 0.25, 0.3), rect('tail', f.x + W - 3.7, 2.6, L - 1.1, L - 0.25, 0.3));
+    g.append(rect('body', f.x, W, 0, L, 2.4),
+      trap('glass', L * 0.29, L * 0.4, 1.4, 2.2),
+      rect('roof', f.x + 2.2, W - 4.4, L * 0.4, L * 0.84, 1),
+      trap('glass', L * 0.84, L * 0.92, 2.2, 1.7),
+      rect('head', f.x + 1.4, 2.2, 0.3, 0.9, 0.3), rect('head', f.x + W - 3.6, 2.2, 0.3, 0.9, 0.3),
+      rect('tail', f.x + 1.4, 2, L - 0.9, L - 0.3, 0.2), rect('tail', f.x + W - 3.4, 2, L - 0.9, L - 0.3, 0.2));
     var t = sv('text', { class: 'tag', x: f.x + W / 2, y: at(L * 0.64), 'text-anchor': 'middle' });
     t.textContent = f.name;
     g.append(t);
@@ -448,15 +450,15 @@
     g.append(t);
     return g;
   }
-  // Puerta: hueco en la pared, hoja abierta hacia dentro y el arco de su giro.
-  // hinge 'top-right': bisagras arriba en la pared derecha (x + w); se abre hacia la izquierda.
-  // 'bottom-right': bisagras abajo (y + h) en esa misma pared.
+  // Puerta: hueco en la pared, hoja abierta hacia dentro y el arco de su giro (geometría en InvSeed.doorGeom).
   function doorGeom(f) {
-    var hx = f.x + f.w, r = f.h, bottom = f.hinge === 'bottom-right', hy = bottom ? f.y + f.h : f.y, s = bottom ? -1 : 1;
+    var d = Seed.doorGeom(f), h = d.hinge, e = d.end, l = d.leaf, q = d.gap;
+    // Sentido del arco de la hoja al hueco: horario en pantalla (sweep 1) si el giro es positivo con y hacia abajo.
+    var sweep = (l[0] - h[0]) * (e[1] - h[1]) - (l[1] - h[1]) * (e[0] - h[0]) > 0 ? 1 : 0;
     return {
-      opening: { x1: hx, y1: Math.min(hy, hy + s * r), x2: hx, y2: Math.max(hy, hy + s * r) },
-      leaf: { x1: hx, y1: hy, x2: hx - r, y2: hy },
-      swing: 'M ' + (hx - r) + ' ' + hy + ' A ' + r + ' ' + r + ' 0 0 ' + (bottom ? 1 : 0) + ' ' + hx + ' ' + (hy + s * r)
+      opening: { x1: q.x, y1: q.y, x2: q.x + q.w, y2: q.y + q.h },
+      leaf: { x1: h[0], y1: h[1], x2: l[0], y2: l[1] },
+      swing: 'M ' + l[0] + ' ' + l[1] + ' A ' + d.r + ' ' + d.r + ' 0 0 ' + sweep + ' ' + e[0] + ' ' + e[1]
     };
   }
 

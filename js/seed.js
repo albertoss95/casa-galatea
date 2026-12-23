@@ -60,7 +60,7 @@
   // 'outline' (contorno; label: true = con nombre), 'area' (zona de orientación con nombre;
   // tone: grass, water o paving; shape: 'kidney' = forma de alubia, con outline: su contorno en
   // fracciones del recuadro), 'door' (puerta con su giro;
-  // hinge: esquina de las bisagras, 'top-right' o 'bottom-right'; el hueco va en x + w), 'open' (paso abierto sin tabique: línea de x,y a x+w,y+h).
+  // hinge: esquina de las bisagras, p. ej. 'top-right'; wall: lado del recuadro con el hueco, 'right' (x + w) si no se dice), 'open' (paso abierto sin tabique: línea de x,y a x+w,y+h).
   // 'part' (trozo más de la habitación roomId, pegado a ella y sin tabique en medio: se dibuja
   // y se toca como la habitación). 'car' (el coche, visto desde arriba en 2D y como maqueta en la 3D;
   // front: hacia dónde mira el morro, 'down' o 'up'). only2d: solo en el plano 2D (en la 3D ya lo dibuja la planta baja).
@@ -93,15 +93,43 @@
         [0.63, 0.89], [0.55, 0.94], [0.47, 0.97], [0.36, 1.00], [0.23, 1.00], [0.10, 0.94], [0.02, 0.82], [0.00, 0.71]] },
     // Todo el lateral derecho de la casa, también junto a la franja del estudio.
     { floorId: 'ext', kind: 'area', name: 'Aparcamiento', tone: 'paving', x: 90, y: 0, w: 24, h: 59 },
-    // El coche (un BMW X1: 4,5 x 1,85 m, 1,6 m de alto) aparcado a lo largo del aparcamiento, a escala
+    // El coche (un BMW X1 gris oscuro: 4,5 x 1,85 m, 1,6 m de alto) aparcado a lo largo del aparcamiento, a escala
     // (8 unidades = 1 m), lejos de la puerta de entrada y con el morro hacia abajo (front: 'down' = hacia y + h).
-    { floorId: 'ext', kind: 'car', name: 'BMW X1', front: 'down', x: 95, y: 19, w: 14.8, h: 36 },
+    // height: su alto en metros; la 3D lo pasa con la misma escala vertical que las paredes (STOREY_M).
+    { floorId: 'ext', kind: 'car', name: 'BMW X1', front: 'down', height: 1.6, x: 95, y: 19, w: 14.8, h: 36 },
     { floorId: 'ext', kind: 'outline', name: 'Casa', label: true, only2d: true, x: 21, y: 0, w: 69, h: 47 },
     { floorId: 'ext', kind: 'outline', name: 'Baño, almacén y estudio', only2d: true, x: 21, y: 47, w: 69, h: 12 },
     { floorId: 'ext', kind: 'outline', name: 'Porche', label: true, only2d: true, x: 9, y: 0, w: 12, h: 47 },
     { floorId: 'ext', kind: 'door', name: 'Puerta de entrada', hinge: 'top-right', only2d: true, x: 83, y: 2, w: 7, h: 7 },
     { floorId: 'ext', kind: 'door', name: 'Puerta de la cocina', hinge: 'top-right', only2d: true, x: 16, y: 2, w: 5, h: 5 },
-    { floorId: 'ext', kind: 'door', name: 'Puerta del baño', hinge: 'bottom-right', only2d: true, x: 15, y: 52, w: 6, h: 6 }
+    { floorId: 'ext', kind: 'door', name: 'Puerta del baño', hinge: 'bottom-right', only2d: true, x: 15, y: 52, w: 6, h: 6 },
+    // Puertas entre habitaciones (interior: true; connects: las dos habitaciones, o el rellano por su nombre).
+    // Hojas de unos 0,8 m (6,4 unidades); wall: lado del recuadro donde va el hueco. Las del croquis van con
+    // su pared y sitio; guess: true = no salen en el croquis, sitio aproximado (se dibujan más claras).
+    // Planta 1 (croquis): desde el rellano al Dormitorio 2 (una sola: el 2 y el 3 son ya la misma habitación),
+    // al dormitorio principal y al baño.
+    { floorId: 'p1', kind: 'door', interior: true, name: 'Puerta del Dormitorio 2', connects: ['p1-dorm2', 'Rellano'],
+      wall: 'right', hinge: 'top-right', x: 33.6, y: 10, w: 6.4, h: 6.4 },
+    { floorId: 'p1', kind: 'door', interior: true, name: 'Puerta del dormitorio principal', connects: ['p1-dorm-ppal', 'Rellano'],
+      wall: 'top', hinge: 'top-left', x: 52, y: 17, w: 6.4, h: 6.4 },
+    { floorId: 'p1', kind: 'door', interior: true, name: 'Puerta del baño planta 1', connects: ['p1-banio', 'Rellano'],
+      wall: 'left', hinge: 'bottom-left', x: 76, y: 9, w: 6.4, h: 6.4 },
+    // Bajo cubierta (croquis): desde el salón al baño y al dormitorio, a los dos lados del tabique entre ellos.
+    { floorId: 'bc', kind: 'door', interior: true, name: 'Puerta del baño bajo cubierta', connects: ['bc-banio', 'bc-estancia'],
+      wall: 'left', hinge: 'top-left', x: 67, y: 9.4, w: 6.4, h: 6.4 },
+    { floorId: 'bc', kind: 'door', interior: true, name: 'Puerta del dormitorio bajo cubierta', connects: ['bc-vestidor', 'bc-estancia'],
+      wall: 'left', hinge: 'bottom-left', x: 67, y: 16.4, w: 6.4, h: 6.4 },
+    // Planta baja: no salen en el croquis. Aproximadas: el baño y el estudio dan a la cocina y al salón por su
+    // pared y = 47 (lejos del paso abierto x = 51); el armario bajo la escalera, una puerta pequeña al salón.
+    { floorId: 'pb', kind: 'door', interior: true, guess: true, name: 'Puerta del baño planta baja', connects: ['pb-aseo', 'pb-cocina'],
+      wall: 'top', hinge: 'top-right', x: 26, y: 47, w: 6.4, h: 6.4 },
+    // El almacén (confirmado por Alber): su puerta da al estudio, en la pared x = 51 que comparten dentro de la franja.
+    { floorId: 'pb', kind: 'door', interior: true, name: 'Puerta del almacén', connects: ['pb-almacen', 'pb-estudio'],
+      wall: 'right', hinge: 'top-right', x: 45.4, y: 49.6, w: 5.6, h: 5.6 },
+    { floorId: 'pb', kind: 'door', interior: true, guess: true, name: 'Puerta del estudio', connects: ['pb-estudio', 'pb-salon'],
+      wall: 'top', hinge: 'top-left', x: 58, y: 47, w: 6.4, h: 6.4 },
+    { floorId: 'pb', kind: 'door', interior: true, guess: true, name: 'Puerta del armario bajo la escalera', connects: ['pb-armario-escalera', 'pb-salon'],
+      wall: 'top', hinge: 'top-right', x: 62, y: 8, w: 5, h: 5 }
   ];
 
   var items = [
@@ -126,6 +154,28 @@
       segs.push([b[0] + (c[0] - a[0]) / 6, b[1] + (c[1] - a[1]) / 6, c[0] - (d[0] - b[0]) / 6, c[1] - (d[1] - b[1]) / 6, c[0], c[1]]);
     }
     return { start: n ? p[0] : [f.x, f.y], segs: segs };
+  }
+
+  // Geometría de una puerta, en coordenadas del plano (la usan el 2D, la 3D y los tests).
+  // wall: lado del recuadro x,y,w,h donde va el hueco ('right' si no se dice); hinge: esquina de las bisagras.
+  // La hoja se abre hacia dentro del recuadro. Devuelve hinge (bisagras), end (el otro extremo del hueco),
+  // leaf (punta de la hoja abierta), r (ancho del hueco) y gap: el hueco como recuadro de ancho o alto 0.
+  function doorGeom(f) {
+    var wall = f.wall || 'right', hz = (f.hinge || 'top-right').split('-'), vert = wall === 'left' || wall === 'right';
+    var r = vert ? f.h : f.w, hx, hy, end, leaf;
+    if (vert) {
+      hx = wall === 'right' ? f.x + f.w : f.x;
+      hy = hz[0] === 'bottom' ? f.y + f.h : f.y;
+      end = [hx, hz[0] === 'bottom' ? hy - r : hy + r];
+      leaf = [wall === 'right' ? hx - r : hx + r, hy];
+    } else {
+      hy = wall === 'bottom' ? f.y + f.h : f.y;
+      hx = hz[1] === 'right' ? f.x + f.w : f.x;
+      end = [hz[1] === 'right' ? hx - r : hx + r, hy];
+      leaf = [hx, wall === 'bottom' ? hy - r : hy + r];
+    }
+    var gap = vert ? { x: hx, y: Math.min(hy, end[1]), w: 0, h: r } : { x: Math.min(hx, end[0]), y: hy, w: r, h: 0 };
+    return { hinge: [hx, hy], end: end, leaf: leaf, r: r, gap: gap };
   }
 
   function roomRow(r) { return { id: r.id, floorId: r.floorId, name: r.name, x: r.x, y: r.y, w: r.w, h: r.h, guess: !!r.guess }; }
@@ -153,6 +203,8 @@
     rooms: function () { return rooms.map(roomRow); },
     fixtures: function () { return copy(fixtures); },
     smoothOutline: smoothOutline,
-    SCALE: 8 // unidades del plano por metro
+    doorGeom: doorGeom,
+    SCALE: 8, // unidades del plano por metro
+    STOREY_M: 2.5 // alto de una planta en metros: en la 3D, la pared (WALL) mide eso
   };
 })();
